@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { themeFor } from './theme';
+import { bayLines } from './address';
 import { cityLayout, currentCountry, KERB_H, ROAD_CENTRES, ROAD_HALF, SIDEWALK, WORLD, type Building } from './layout';
 import type { Look } from '../sim/look';
 import { buildVehicle, type CarKind, type CarModel } from './vehicles';
@@ -399,6 +400,45 @@ export function buildCity(bin: Bin): CityObjects {
     parkedRoot.add(car.group);
   }
   root.add(parkedRoot);
+
+  // A garage door beside the front door of every house.
+  {
+    const doorGeo = bin.add(new THREE.PlaneGeometry(3.2, 2.3));
+    const doorMat = bin.add(new THREE.MeshLambertMaterial({ color: '#8a8f99' }));
+    const ribGeo = bin.add(new THREE.PlaneGeometry(3.2, 0.06));
+    const ribMat = bin.add(new THREE.MeshBasicMaterial({ color: '#5b5f68' }));
+    for (const b of L.buildings) {
+      if (b.homeType !== 'house' || !b.door) continue;
+      const d = b.door;
+      const tx = -d.nz, tz = d.nx;
+      const m = new THREE.Mesh(doorGeo, doorMat);
+      m.position.set(d.x + tx * 4.2 + d.nx * 0.07, 1.25, d.z + tz * 4.2 + d.nz * 0.07);
+      m.rotation.y = Math.atan2(d.nx, d.nz);
+      root.add(m);
+      for (let k = 1; k < 5; k++) {
+        const r = new THREE.Mesh(ribGeo, ribMat);
+        r.position.set(m.position.x + d.nx * 0.01, 0.1 + k * 0.46, m.position.z + d.nz * 0.01);
+        r.rotation.y = m.rotation.y;
+        root.add(r);
+      }
+    }
+  }
+
+  // Marked parking bays along the kerb: one merged mesh of thin painted lines.
+  {
+    const lines = bayLines();
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array(lines.length * 18);
+    lines.forEach(([cx, cz, w, d], i) => {
+      const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, y = 0.03, o = i * 18;
+      pos.set([x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0], o);
+    });
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    bin.add(g);
+    const bays = new THREE.Mesh(g, bin.add(new THREE.MeshBasicMaterial({ color: '#d9dce2', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+    bays.frustumCulled = false;
+    root.add(bays);
+  }
 
   return { root, occluders, markers, glow, pools, parked: parkedRoot, shops: root.children.filter((c) => c.userData.far) };
 }

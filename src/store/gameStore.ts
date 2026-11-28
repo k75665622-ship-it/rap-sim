@@ -3240,6 +3240,7 @@ interface GameActions {
   /** Buy a shop in town from its owner and run it as one of your businesses. */
   buyShop: (shopId: string, type: VentureType, name: string) => FeatureActionResult;
   /** Use a shop in town. `owner` is the NPC who runs it (their bond grows a little). */
+  payFine: (amount: number, reason: string) => void;
   bizAct: (kind: 'restaurant' | 'barber' | 'studio' | 'boutique' | 'juice', name: string, owner?: string) => FeatureActionResult;
   /** Things to do in the forest: sit by the fire, write, walk, or stay in a cabin. */
   forestAct: (kind: 'sit' | 'write' | 'walk' | 'cabin') => FeatureActionResult;
@@ -14284,6 +14285,14 @@ export const useGameStore = create<GameState & GameActions>()(
       });
       return result;
     },
+
+    payFine: (amount, reason) => set((state) => {
+      const p = state.player;
+      if (!p) return;
+      const fine = Math.min(amount, Math.max(0, p.career.money));
+      p.career.money -= fine;
+      pushNotification(state, { kind: 'business', title: reason, body: `You were fined $${Math.round(fine).toLocaleString()}. Park in a marked bay or at home.`, artSeed: reason });
+    }),
 
     bizAct: (kind, name, owner) => {
       const before = get();

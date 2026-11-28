@@ -29,6 +29,7 @@ import { footBrake, handbrake, hudStore, moveAxis, sprinting, takeAction, takeJu
 import { CAR, PLAYER_R, distToCar, ensureSpawned, exitCar, groundAt, idleCar, lerpAngle, live, stepCar, stepPlayer } from './sim';
 import type { Look } from '../sim/look';
 import { testDrive } from './testdrive';
+import { addressOf, garage, garageMouth, inBay, ownHomes } from './address';
 import { CAR_LOOK } from '../data/luxuryItems';
 import { buildTraffic } from './traffic';
 import { buildTransport } from './transport';
@@ -143,7 +144,9 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     const doors = cityLayout().buildings
       .filter((b) => b.place && b.door)
       .map((b) => ({ place: b.place!, door: b.door!, homeType: b.homeType, x: b.door!.x + b.door!.nx * 1.6, z: b.door!.z + b.door!.nz * 1.6 }));
-    return { bizDoors, land, interiors, gpsGroup, gpsRibbon, gpsBeacon, bin, city, player, car, pShadow, cShadow, scene, doors, sky, hemi, sun, beam, fill, residents, crowd, traffic, transport, poses, ray: new THREE.Raycaster() };
+    const addresses = new Map<string, string>();
+    for (const b of cityLayout().buildings) if (b.place && b.door) addresses.set(b.place.id, addressOf(b));
+    return { addresses, bizDoors, land, interiors, gpsGroup, gpsRibbon, gpsBeacon, bin, city, player, car, pShadow, cShadow, scene, doors, sky, hemi, sun, beam, fill, residents, crowd, traffic, transport, poses, ray: new THREE.Raycaster() };
   }, []);
 
   (window as unknown as { __rapBuilt?: unknown }).__rapBuilt = built; // dev/test hook, like __rapCity
@@ -161,7 +164,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
   }, []);
 
   const tmp = useMemo(() => ({
-    target: new THREE.Vector3(), want: new THREE.Vector3(), dir: new THREE.Vector3(), lastHud: 0, first: true, ownedRef: undefined as unknown, bestCar: "", carKey: "?", carTick: -1, unit: 0,
+    target: new THREE.Vector3(), want: new THREE.Vector3(), dir: new THREE.Vector3(), lastHud: 0, first: true, ownedRef: undefined as unknown, bestCar: "", carKey: "?", prevMode: "foot" as string, carTick: -1, unit: 0,
     /** The minute of the day being shown; eases after the game clock. */
     minute: useGameStore.getState().clockMinute ?? 720,
     mode: live.mode as typeof live.mode,
@@ -309,7 +312,9 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
         const dist = Math.hypot(live.p.x - d.x, live.p.z - d.z);
         if (dist < best) { best = dist; door = d; }
       }
-      const nearCar = distToCar() < CAR_REACH;
+      const nearCar = !garage.in && distToCar() < CAR_REACH;
+      // Your own front door: bring the car out of the garage.
+      const myHome = garage.in ? ownHomes().find((h) => Math.hypot(h.door!.x + h.door!.nx * 1.6 - live.p.x, h.door!.z + h.door!.nz * 1.6 - live.p.z) < 7) : undefined;
       let shop: (typeof bizDoors)[number] | null = null;
       if (!door) for (const d of bizDoors) if (Math.hypot(live.p.x - d.x, live.p.z - d.z) < DOOR_REACH + 0.6) { shop = d; break; }
       // Somebody close enough to talk to (and facing-ish doesn't matter).
@@ -326,8 +331,13 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
       const hr = (useGameStore.getState().clockMinute ?? 0) / 60;
       hudStore.set({ nearStage: door?.place.id === 'stage' && (hr >= 19 || hr < 3) });
       if (shop && !door) prompt = `${BIZ_STYLE[shop.biz.kind].emoji} ${shop.biz.name} · step in`;
-      else if (door) prompt = door.homeType || door.place.screen || Object.values(built.interiors).some((i) => i.placeId === door.place.id) ? `Enter ${door.place.name}` : `${door.place.name} · opening soon`;
+      else if (door) {
+        const addr = built.addresses.get(door.place.id);
+        const mine = ownHomes().some((h) => h.place?.id === door.place.id);
+        prompt = door.homeType || door.place.screen || Object.values(built.interiors).some((i) => i.placeId === door.place.id) ? `Enter ${mine ? 'your home' : door.place.name}${addr ? ' · ' + addr : ''}` : `${door.place.name} · opening soon`;
+      }
       else if (person) prompt = person.local ? `Say hi to ${person.name}` : `Talk to ${person.name}`;
+      else if (myHome) prompt = '🚗 Bring your car out of the garage';
       else if (nearCar) prompt = 'Get in your car';
       const knock = !door && !shop && !person && !nearCar ? homeDoorNear(live.p.x, live.p.z) : null;
       if (knock && knock.residents.length) prompt = knock.home ? `Knock · ${knock.home.name}'s place` : `Knock · ${knock.residents[0].name}'s place`;
@@ -392,6 +402,11 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
           live.p.speed = 0;
           tmp.talking = person;
           hudStore.set({ talk: person.id });
+        } else if (myHome) {
+          const gm = garageMouth(myHome);
+          garage.in = false;
+          live.car.x = gm.x; live.car.z = gm.z; live.car.heading = gm.heading; live.car.v = 0;
+          hudStore.toast('🚗 Your car is out front.', 2200);
         } else if (nearCar) {
           live.mode = 'car';
           live.exitQueued = false;
@@ -547,6 +562,26 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     pShadow.scale.set(1.1 - Math.min(0.5, air * 0.3), 1.1 - Math.min(0.5, air * 0.3), 1);
 
     // ── pose the car ────────────────────────────────────────────────────
+    // Stepping out of the car: garage it at home, or it has to be in a marked bay.
+    if (tmp.prevMode === 'car' && live.mode === 'foot') {
+      const c0 = live.car;
+      const home = ownHomes().find((h) => Math.hypot(h.door!.x - c0.x, h.door!.z - c0.z) < 18);
+      if (home) {
+        garage.in = true; garage.ticket = null;
+        c0.x = -5000; c0.z = -5000; c0.v = 0;
+        hudStore.toast(`🏠 Car in the garage · ${addressOf(home)}`, 3200);
+      } else if (c0.x < 700 && c0.z < 700 && c0.x > -130 && c0.z > -130) {
+        if (inBay(c0.x, c0.z, c0.heading)) { garage.ticket = null; hudStore.toast('🅿️ Parked', 1800); }
+        else { garage.ticket = { x: c0.x, z: c0.z }; hudStore.toast('🚫 Not a parking space. Use a marked bay or park at home, or you will be fined.', 4200); }
+      }
+    }
+    if (live.mode === 'car') garage.ticket = null;
+    if (garage.ticket && Math.hypot(live.p.x - garage.ticket.x, live.p.z - garage.ticket.z) > 45) {
+      garage.ticket = null;
+      useGameStore.getState().payFine(75, 'Parking fine');
+      hudStore.toast('🚔 Parking fine: $75', 3200);
+    }
+    tmp.prevMode = live.mode;
     // Your garage shows on the road: the priciest car you own is the one you drive
     // (or the one you are test-driving from a dealership).
     {
@@ -663,7 +698,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     ((built.gpsBeacon.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(missionGps.live ? '#ff4d5e' : '#ffc21a');
     const driving = live.mode === 'car';
     const cockpit = driving && drivePrefs.get().view === 'cockpit' && !live.shoot.on;
-    car.group.visible = !cockpit;
+    car.group.visible = !cockpit && !garage.in;
     if (driving) {
       tmp.target.set(c.x, c.y + 1.5, c.z);
       // Swing round behind the car unless the player is looking about.

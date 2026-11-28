@@ -448,3 +448,4 @@ Monthly: an angry tenant leaves 45% of the time, an uneasy one 10%; the flat goe
 - Garage cars show on the road: the priciest car you own is the one you drive (Hilux, Range Rover, Huracán, SF90 added).
 - Car dealerships in town (Prestige Motors etc.): browse every car, buy it, or test drive it for 10 minutes.
 - Dealerships show three display cars out front.
+- Addresses on every door, marked parking bays, parking fines, home garages (your first owned homes) that keep your car.

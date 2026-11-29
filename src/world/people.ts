@@ -23,7 +23,8 @@ import { cityLayout, PLACES, ROAD_CENTRES, ROAD_HALF, SIDEWALK, WORLD } from './
 import { pedestrianCanCross, type SignalAxis } from './signals';
 import { setPedestrianHazards, type PedestrianHazard } from './pedestrianTraffic';
 import type { NPC } from '../types/game';
-import { styleOf, type Style } from './characters';
+import { hairKindFor, styleOf, type HairKind, type Style } from './characters';
+import { archetypeLook, STREET_MIX } from './archetypes';
 
 const LANE = ROAD_HALF + SIDEWALK / 2;   // 7.5 m from a road's centre
 const LANE_END = WORLD.x1 - 2;
@@ -195,6 +196,9 @@ export interface Resident {
   colors: { skin: string; top: string; bottom: string; shoes: string; hair: string; bald: boolean };
   scale: number;
   style: Style;
+  hair: HairKind;
+  /** Where an archetype spends the day (airport crew, market vendors): the corners nearby. */
+  zone?: number[];
   home: number;
   work: string;
   owl: boolean;
@@ -250,7 +254,7 @@ let residents: Resident[] = [];
 let castFor = '';
 
 const RESIDENTS_FROM_ROSTER = 34;
-const LOCALS = 16;
+const LOCALS = STREET_MIX.length;
 
 /**
  * Who lives in town for this career. Fictional people from the roster in the
@@ -272,7 +276,7 @@ export function cast(): Resident[] {
     const homes = N.homes.length ? N.homes : N.corners;
     const build = look.build === 'slim' ? 0.94 : look.build === 'heavy' ? 1.06 : 1;
     return {
-      id, npcId, name, role, local, colors: colorsOf(look), scale: 0.9 * build * (look.frame === 'femme' ? 0.96 : 1) * (0.95 + rnd01(`h|${id}`) * 0.1), style: styleOf(look),
+      id, npcId, name, role, local, colors: colorsOf(look), scale: 0.9 * build * (look.frame === 'femme' ? 0.96 : 1) * (0.95 + rnd01(`h|${id}`) * 0.1), style: styleOf(look), hair: hairKindFor(look.hair),
       home: homes[h32(`home|${id}`) % homes.length],
       work: WORK_BY_ROLE[role] ?? 'drip',
       owl: !local && OWLS.has(role) && rnd01(`owl|${id}`) < 0.75,
@@ -286,8 +290,20 @@ export function cast(): Resident[] {
   residents = chosen.map((n) => make(n.id, n.name, n.role, portraitFor(s, n.id) ?? lookFor(n.id, n.gender), false, n.id));
   for (let i = 0; i < LOCALS; i++) {
     const id = `local-${i}`;
+    const arch = STREET_MIX[i];
+    const al = archetypeLook(arch, h32(`sk|${key}|${i}`));
     const name = LOCAL_NAMES[h32(`ln|${key}|${i}`) % LOCAL_NAMES.length];
-    residents.push(make(id, name, 'local', lookFor(`${key}|${id}`, i % 2 ? 'female' : 'male'), true));
+    const r = make(id, name, 'local', lookFor(`${key}|${id}`, al.style.femme ? 'female' : 'male'), true);
+    r.colors = al.colors; r.style = al.style; r.hair = al.hair; r.scale = 0.9 * al.scale; r.speed = al.speed;
+    r.role = al.label;
+    if (al.zone) {
+      const b = cityLayout().buildings.find((x) => x.place?.id === (al.zone === 'airport' ? 'airport' : 'mall') && x.door);
+      if (b?.door) {
+        const near = N.corners.map((c, ci) => ({ ci, d: Math.hypot(N.nodes[c].x - b.door!.x, N.nodes[c].z - b.door!.z) })).sort((p, q) => p.d - q.d).slice(0, 8).map((p) => N.corners[p.ci]);
+        if (near.length) r.zone = near;
+      }
+    }
+    residents.push(r);
   }
   placeEveryone();
   return residents;
@@ -400,7 +416,8 @@ function setGoal(r: Resident, node: number, doing: Doing) {
 
 function strollOn(r: Resident) {
   const N = network();
-  const c = N.corners[h32(`${r.id}|${r.lastPlan}|${Math.round(r.x)}`) % N.corners.length];
+  const pool = r.zone ?? N.corners;
+  const c = pool[h32(`${r.id}|${r.lastPlan}|${Math.round(r.x)}`) % pool.length];
   setGoal(r, c, 'stroll');
 }
 

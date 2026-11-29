@@ -449,3 +449,4 @@ Monthly: an angry tenant leaves 45% of the time, an uneasy one 10%; the flat goe
 - Car dealerships in town (Prestige Motors etc.): browse every car, buy it, or test drive it for 10 minutes.
 - Dealerships show three display cars out front.
 - Addresses on every door, marked parking bays, parking fines, home garages (your first owned homes) that keep your car.
+- NPC look upgrade: smooth tapered bodies, faces (eyes/brows/mouth), hairstyles (crop/afro/long/bun/bob/curly), archetypes: casual urban, young pro, elder, jogger, airport ground crew (ramp agent, baggage, fueler, towing), street vendors (food, artisan, florist, merch). Crew stay near the airport, vendors near the mall.

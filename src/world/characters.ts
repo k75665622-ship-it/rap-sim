@@ -28,14 +28,43 @@ export const J = {
   neck: 1.68,
 };
 
-export type HairKind = 'none' | 'crop' | 'afro' | 'long';
+export type HairKind = 'none' | 'crop' | 'afro' | 'long' | 'bun' | 'bob' | 'curly';
 
 export function hairKindFor(style: string | undefined): HairKind {
   const s = String(style ?? '');
   if (s.includes('bald') || s.includes('shaved')) return 'none';
-  if (/braid|loc|dread/.test(s)) return 'long';
-  if (/afro|puff|twist/.test(s)) return 'afro';
+  if (/braid|loc|dread|long_straight|ponytail/.test(s)) return 'long';
+  if (s === 'bun') return 'bun';
+  if (s === 'bob') return 'bob';
+  if (/curls_long|curly/.test(s)) return 'curly';
+  if (/afro|puff|twist|hightop/.test(s)) return 'afro';
   return 'crop';
+}
+
+let faceMatCache: THREE.MeshBasicMaterial | null = null;
+/** One shared face: soft eyes with whites and irises, brows and a small smile, on a transparent sheet. */
+export function faceMaterial(): THREE.MeshBasicMaterial {
+  if (faceMatCache) return faceMatCache;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+  const g = cv.getContext('2d')!;
+  g.clearRect(0, 0, 256, 256);
+  const eye = (cx: number) => {
+    g.fillStyle = '#f4efe8'; g.beginPath(); g.ellipse(cx, 120, 30, 19, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3a2316'; g.beginPath(); g.arc(cx, 121, 14, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#0a0706'; g.beginPath(); g.arc(cx, 121, 7.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx + 5, 116, 3.2, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#1a100b'; g.lineWidth = 5; g.beginPath(); g.ellipse(cx, 120, 30, 19, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+  };
+  eye(78); eye(178);
+  g.strokeStyle = '#1b120d'; g.lineWidth = 7; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(44, 90); g.quadraticCurveTo(78, 70, 110, 88); g.stroke();
+  g.beginPath(); g.moveTo(146, 88); g.quadraticCurveTo(178, 70, 212, 90); g.stroke();
+  g.strokeStyle = '#6a2d2a'; g.lineWidth = 8; g.beginPath(); g.moveTo(88, 192); g.quadraticCurveTo(128, 214, 168, 192); g.stroke();
+  g.strokeStyle = 'rgba(30,16,10,0.35)'; g.lineWidth = 3; g.beginPath(); g.moveTo(116, 156); g.quadraticCurveTo(128, 170, 142, 156); g.stroke();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  faceMatCache = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  return faceMatCache;
 }
 
 /** How someone is built and dressed, read from their Look. Shared by you and the crowd. */
@@ -51,6 +80,11 @@ export interface Style {
   shades: boolean;
   chain: string | null;
   beard: boolean;
+  // Workwear, props and ages: set for the archetypes (see archetypes.ts).
+  vest?: string; hardhat?: string; muffs?: string; band?: string; straw?: string; poncho?: string; apron?: string; bag?: string;
+  glasses?: boolean; mask?: boolean; prop?: 'basket' | 'folder' | null;
+  /** Forward lean of the upper body, for older people. */
+  stoop?: number;
 }
 
 export function styleOf(look: Look | undefined): Style {
@@ -89,6 +123,13 @@ export interface CharacterGeo {
   hairCrop: THREE.BufferGeometry;
   hairAfro: THREE.BufferGeometry;
   hairLong: THREE.BufferGeometry;
+  hairBun: THREE.BufferGeometry;
+  hairBob: THREE.BufferGeometry;
+  hairCurly: THREE.BufferGeometry;
+  collar: THREE.BufferGeometry;
+  vest: THREE.BufferGeometry; stripes: THREE.BufferGeometry; hardhat: THREE.BufferGeometry; muffs: THREE.BufferGeometry; band: THREE.BufferGeometry;
+  straw: THREE.BufferGeometry; poncho: THREE.BufferGeometry; apron: THREE.BufferGeometry; bag: THREE.BufferGeometry; glasses: THREE.BufferGeometry;
+  mask: THREE.BufferGeometry; basket: THREE.BufferGeometry; flowers: THREE.BufferGeometry; folder: THREE.BufferGeometry;
   upperArm: THREE.BufferGeometry;
   foreArm: THREE.BufferGeometry;
   hand: THREE.BufferGeometry;
@@ -123,25 +164,85 @@ export function characterGeometry(bin: Bin, slim = 1): CharacterGeo {
     return g;
   };
 
+  const lathe = (pts: Array<[number, number]>, seg = 9, sx = 1, sz = 1) => {
+    const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+    g.scale(sx, 1, sz);
+    return g;
+  };
+  const curly = () => {
+    const parts: THREE.BufferGeometry[] = [crop()];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2, ring = i % 2 ? 0.17 : 0.2, y = 1.86 + (i % 2 ? 0.14 : 0.04);
+      parts.push(put(ball(0.075, 6, 5), Math.sin(a) * ring, y, Math.cos(a) * ring * 0.95 - 0.04));
+    }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; parts.push(put(ball(0.07, 6, 5), Math.sin(a) * 0.09, 2.14, Math.cos(a) * 0.09 - 0.03)); }
+    return mergeGeometries(parts)!;
+  };
+
   return {
     // Legs hang from the hip joint (y = 0); the shin hangs from the knee; the shoe sits at the ankle.
-    thigh: keep(put(capsule(0.105 * w, 0.26), 0, -0.215, 0)),
-    shin: keep(put(capsule(0.082 * w, 0.27), 0, -0.215, 0)),
-    shoe: keep(put(ball(0.1, 8, 6), 0, -0.035, 0.065, 0.95 * w, 0.62, 1.7)),
-    pelvis: keep(put(ball(0.18, 9, 6), 0, 0.97, 0, 1.3 * w, 0.78, 0.92 * w)),
-    torso: keep(put(capsule(0.19, 0.34, 7), 0, 1.3, 0, 1.4 * w, 1, 0.82 * w)),
+    thigh: keep(lathe([[0, -0.435], [0.062, -0.43], [0.075, -0.36], [0.092, -0.22], [0.108, -0.08], [0.111, 0], [0.095, 0.03], [0, 0.04]], 9, w, w)),
+    shin: keep(lathe([[0, -0.44], [0.04, -0.43], [0.05, -0.36], [0.066, -0.2], [0.08, -0.1], [0.068, -0.02], [0.064, 0], [0, 0.005]], 9, w, w)),
+    shoe: keep(put(ball(0.1, 10, 8), 0, -0.05, 0.07, 0.95 * w, 0.56, 1.75)),
+    pelvis: keep(put(ball(0.17, 18, 12), 0, 0.95, 0, 1.36 * w, 0.8, 0.96 * w)),
+    // The torso is lofted: broad shoulders, a narrower waist, a flare to the hips.
+    torso: keep(lathe([[0, 0.9], [0.152, 0.92], [0.17, 0.99], [0.152, 1.12], [0.158, 1.25], [0.185, 1.4], [0.2, 1.52], [0.185, 1.6], [0.09, 1.66], [0, 1.67]], 18, 1.42 * w, 0.86 * w)),
+    collar: keep(put(new THREE.TorusGeometry(0.085, 0.02, 5, 12), 0, 1.66, 0.01, 1.0, 1.0, 1.0).rotateX(Math.PI / 2)),
     head: keep(
       mergeGeometries([
-        put(ball(0.2, 10, 8), 0, 1.88, 0, 0.95, 1.08, 1),
-        put(new THREE.CylinderGeometry(0.055, 0.062, 0.14, 6), 0, 1.68, 0),
-        put(ball(0.04, 5, 4), 0.19, 1.87, 0),
-        put(ball(0.04, 5, 4), -0.19, 1.87, 0),
-        put(ball(0.038, 5, 4), 0, 1.85, 0.2),
+        put(ball(0.2, 14, 11), 0, 1.88, 0, 0.93, 1.08, 1),
+        put(ball(0.15, 10, 8), 0, 1.79, 0.03, 0.9, 0.85, 0.9),                  // jaw and chin
+        put(new THREE.CylinderGeometry(0.056, 0.065, 0.14, 8), 0, 1.68, 0),
+        put(ball(0.035, 6, 5), 0.185, 1.87, 0, 0.5, 1, 0.8),                    // ears
+        put(ball(0.035, 6, 5), -0.185, 1.87, 0, 0.5, 1, 0.8),
+        put(ball(0.03, 6, 5), 0, 1.85, 0.2, 1, 1.15, 1.25),                      // nose
       ])!,
     ),
-    eyes: keep(mergeGeometries([put(ball(0.027, 5, 4), 0.075, 1.9, 0.188), put(ball(0.027, 5, 4), -0.075, 1.9, 0.188)])!),
+    // The face: eyes, brows and mouth drawn on a thin shell over the front of the head.
+    eyes: keep((() => {
+      const p = new THREE.SphereGeometry(0.204, 14, 10, Math.PI / 2 - 0.9, 1.8, 1.0, 1.25);
+      return put(p, 0, 1.88, 0, 0.93, 1.08, 1);
+    })()),
+    // Workwear and things carried.
+    vest: keep(lathe([[0, 0.98], [0.166, 1.0], [0.16, 1.12], [0.166, 1.25], [0.19, 1.4], [0.206, 1.52], [0.19, 1.59], [0, 1.6]], 18, 1.45 * w, 0.9 * w)),
+    stripes: keep(mergeGeometries([lathe([[0.168, 1.07], [0.168, 1.11]], 18, 1.45 * w, 0.9 * w), lathe([[0.184, 1.3], [0.184, 1.34]], 18, 1.45 * w, 0.9 * w)])!),
+    hardhat: keep(mergeGeometries([
+      (() => { const g = new THREE.SphereGeometry(0.232, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.5); g.scale(1, 1.0, 1.08); g.translate(0, 1.91, 0); return g; })(),
+      put(new THREE.CylinderGeometry(0.27, 0.27, 0.022, 14), 0, 1.915, 0.02),
+      put(new THREE.BoxGeometry(0.1, 0.05, 0.12), 0, 2.0, 0.19),
+    ])!),
+    muffs: keep(mergeGeometries([put(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 10).rotateZ(Math.PI / 2), 0.21, 1.88, 0), put(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 10).rotateZ(Math.PI / 2), -0.21, 1.88, 0), put(new THREE.TorusGeometry(0.205, 0.014, 5, 16, Math.PI), 0, 1.9, 0)])!),
+    band: keep(put(new THREE.TorusGeometry(0.2, 0.018, 5, 18).rotateX(Math.PI / 2), 0, 1.98, 0, 0.95, 1, 1.02)),
+    straw: keep(mergeGeometries([
+      (() => { const g = new THREE.SphereGeometry(0.22, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.5); g.scale(1, 0.9, 1.05); g.translate(0, 1.93, 0); return g; })(),
+      put(new THREE.CylinderGeometry(0.4, 0.42, 0.016, 18), 0, 1.945, 0.02),
+    ])!),
+    poncho: keep(lathe([[0, 1.74], [0.1, 1.72], [0.2, 1.62], [0.33, 1.46], [0.4, 1.3], [0.42, 1.16], [0, 1.16]], 14, 1.0 * w, 0.85 * w)),
+    apron: keep(mergeGeometries([put(new THREE.BoxGeometry(0.38, 0.44, 0.025), 0, 1.04, 0.16), put(new THREE.BoxGeometry(0.24, 0.2, 0.025), 0, 1.38, 0.17), put(new THREE.BoxGeometry(0.4, 0.04, 0.03), 0, 1.25, 0.165)])!),
+    bag: keep(mergeGeometries([
+      put(new THREE.BoxGeometry(0.3, 0.22, 0.1), -0.3, 1.0, 0.04),
+      (() => { const b = new THREE.BoxGeometry(0.05, 0.78, 0.02); b.rotateZ(0.7); b.translate(-0.03, 1.29, 0.17); return b; })(),
+    ])!),
+    glasses: keep(mergeGeometries([
+      put(new THREE.TorusGeometry(0.042, 0.007, 4, 10), 0.078, 1.9, 0.198), put(new THREE.TorusGeometry(0.042, 0.007, 4, 10), -0.078, 1.9, 0.198), put(new THREE.BoxGeometry(0.05, 0.008, 0.008), 0, 1.91, 0.2),
+    ])!),
+    mask: keep(mergeGeometries([
+      put(new THREE.BoxGeometry(0.24, 0.15, 0.1), 0, 1.8, 0.17),
+      put(new THREE.CylinderGeometry(0.035, 0.035, 0.09, 8).rotateX(Math.PI / 2), 0.1, 1.77, 0.24),
+      put(new THREE.CylinderGeometry(0.035, 0.035, 0.09, 8).rotateX(Math.PI / 2), -0.1, 1.77, 0.24),
+    ])!),
+    // Carried in the right hand (placed in the forearm's own space).
+    basket: keep(mergeGeometries([
+      put(new THREE.CylinderGeometry(0.15, 0.115, 0.14, 10), 0, -0.45, 0.06),
+      put(new THREE.TorusGeometry(0.09, 0.012, 4, 10, Math.PI), 0, -0.38, 0.06),
+    ])!),
+    flowers: keep(mergeGeometries([put(ball(0.06, 6, 5), 0.05, -0.37, 0.09), put(ball(0.06, 6, 5), -0.06, -0.36, 0.03), put(ball(0.055, 6, 5), 0.0, -0.35, 0.11), put(ball(0.05, 6, 5), -0.01, -0.34, 0.0)])!),
+    folder: keep(put(new THREE.BoxGeometry(0.28, 0.2, 0.03), 0.02, -0.36, 0.08)),
     hairCrop: keep(crop()),
-    hairAfro: keep(put(ball(0.3, 10, 8), 0, 1.97, -0.035, 1, 0.92, 1)),
+    hairAfro: keep(put(ball(0.3, 12, 9), 0, 1.97, -0.035, 1, 0.92, 1)),
+    hairBun: keep(mergeGeometries([crop(), put(ball(0.09, 8, 6), 0, 2.17, -0.1)])!),
+    hairBob: keep(mergeGeometries([crop(), (() => { const g = new THREE.SphereGeometry(0.235, 12, 8, 0, Math.PI * 2, Math.PI * 0.12, Math.PI * 0.5); g.scale(1, 1.1, 1.02); g.translate(0, 1.86, -0.03); return g; })()])!),
+    hairCurly: keep(curly()),
     hairLong: keep(
       mergeGeometries([
         crop(),
@@ -151,9 +252,9 @@ export function characterGeometry(bin: Bin, slim = 1): CharacterGeo {
       ])!,
     ),
     // Arms hang from the shoulder joint; the forearm (with the hand) from the elbow.
-    upperArm: keep(put(capsule(0.07 * w, 0.14), 0, -0.13, 0)),
-    foreArm: keep(put(capsule(0.058 * w, 0.15), 0, -0.135, 0)),
-    hand: keep(put(ball(0.066 * w, 6, 5), 0, -0.3, 0)),
+    upperArm: keep(lathe([[0, -0.275], [0.045, -0.27], [0.052, -0.2], [0.06, -0.08], [0.064, 0], [0.05, 0.04], [0, 0.05]], 8, w, w)),
+    foreArm: keep(lathe([[0, -0.26], [0.034, -0.25], [0.04, -0.15], [0.05, -0.04], [0.048, 0], [0, 0.005]], 8, w, w)),
+    hand: keep(mergeGeometries([put(ball(0.05, 7, 6), 0, -0.31, 0.005, 0.8 * w, 1.3, 0.55), put(ball(0.02, 5, 4), 0.045 * w, -0.285, 0.025)])!),
     // Things worn: all merged so each is one instanced mesh in the crowd.
     cap: keep(mergeGeometries([
       (() => { const g = new THREE.SphereGeometry(0.218, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5); g.scale(0.98, 1.0, 1.05); g.translate(0, 1.9, 0); return g; })(),
@@ -238,6 +339,11 @@ export function buildPlayerModel(look: Look | undefined, bin: Bin): PlayerModel 
   const torso = joint(body, 0, J.waist);
   mesh(g.torso, top, torso, 0, -J.waist, 0).scale.set(st.chest, 1, st.depth);
   if (st.hood) mesh(g.hood, top, torso, 0, -J.waist, 0);
+  mesh(g.collar, top, torso, 0, -J.waist, 0);
+  if (st.vest) { mesh(g.vest, st.vest, torso, 0, -J.waist, 0); mesh(g.stripes, '#e8e8e8', torso, 0, -J.waist, 0); }
+  if (st.apron) mesh(g.apron, st.apron, torso, 0, -J.waist, 0);
+  if (st.poncho) mesh(g.poncho, st.poncho, torso, 0, -J.waist, 0);
+  if (st.bag) mesh(g.bag, st.bag, torso, 0, -J.waist, 0);
   if (st.chain) mesh(g.chain, st.chain, torso, 0, -J.waist, 0);
 
   const arm = (side: number) => {
@@ -261,13 +367,18 @@ export function buildPlayerModel(look: Look | undefined, bin: Bin): PlayerModel 
 
   const head = joint(torso, 0, J.neck - J.waist);
   mesh(g.head, skin, head, 0, -J.neck, 0);
-  mesh(g.eyes, '#111111', head, 0, -J.neck, 0);
+  { const fm = new THREE.Mesh(g.eyes, faceMaterial()); fm.position.set(0, -J.neck, 0); head.add(fm); }
   if (st.shades) mesh(g.shades, '#0b0b0e', head, 0, -J.neck, 0);
   if (st.beard) mesh(g.beard, hairColor, head, 0, -J.neck, 0);
+  if (st.hardhat) mesh(g.hardhat, st.hardhat, head, 0, -J.neck, 0);
+  if (st.muffs) mesh(g.muffs, st.muffs, head, 0, -J.neck, 0);
+  if (st.straw) mesh(g.straw, st.straw, head, 0, -J.neck, 0);
+  if (st.glasses) mesh(g.glasses, '#15161a', head, 0, -J.neck, 0);
+  if (st.mask) mesh(g.mask, '#3a4a3a', head, 0, -J.neck, 0);
   if (st.hat !== 'none') mesh(st.hat === 'cap' ? g.cap : g.beanie, st.hatColor, head, 0, -J.neck, 0);
   else {
     const kind = hairKindFor(l.hair);
-    if (kind !== 'none') mesh(kind === 'afro' ? g.hairAfro : kind === 'long' ? g.hairLong : g.hairCrop, hairColor, head, 0, -J.neck, 0);
+    if (kind !== 'none') mesh(kind === 'afro' ? g.hairAfro : kind === 'long' ? g.hairLong : kind === 'bun' ? g.hairBun : kind === 'bob' ? g.hairBob : kind === 'curly' ? g.hairCurly : g.hairCrop, hairColor, head, 0, -J.neck, 0);
   }
 
   body.scale.setScalar(0.92);
@@ -280,6 +391,8 @@ export interface CrowdPerson {
   colors: { skin: string; top: string; bottom: string; shoes: string; hair: string; bald: boolean };
   scale: number;
   style?: Style;
+  /** Their own hairstyle, if known; otherwise one is picked for them. */
+  hair?: HairKind;
 }
 
 export interface CrowdPose {
@@ -297,7 +410,7 @@ function hairOf(i: number, bald: boolean): HairKind {
   if (bald) return 'none';
   const h = (i * 2654435761) >>> 0;
   const r = (h >>> 8) % 4;
-  return r < 2 ? 'crop' : r === 2 ? 'afro' : 'long';
+  return r < 2 ? 'crop' : r === 2 ? 'afro' : ((h >>> 12) % 3 === 0 ? 'bun' : (h >>> 12) % 3 === 1 ? 'curly' : 'long');
 }
 
 export function buildCrowdModel(people: CrowdPerson[], bin: Bin, shadowMap: THREE.Texture): Crowd {
@@ -305,7 +418,6 @@ export function buildCrowdModel(people: CrowdPerson[], bin: Bin, shadowMap: THRE
   const n = Math.max(1, people.length);
   const g = characterGeometry(bin, 1);
   const mat = bin.add(new THREE.MeshLambertMaterial({ color: '#ffffff' }));
-  const eyeMat = bin.add(new THREE.MeshBasicMaterial({ color: '#111111' }));
 
   const part = (geo: THREE.BufferGeometry, per: number, material: THREE.Material = mat) => {
     const im = new THREE.InstancedMesh(geo, material, n * per);
@@ -318,15 +430,22 @@ export function buildCrowdModel(people: CrowdPerson[], bin: Bin, shadowMap: THRE
   const pelvis = part(g.pelvis, 1), torso = part(g.torso, 1);
   const uppers = part(g.upperArm, 2), fores = part(g.foreArm, 2), hands = part(g.hand, 2);
   const caps = part(g.cap, 1), beanies = part(g.beanie, 1), shades = part(g.shades, 1, bin.add(new THREE.MeshBasicMaterial({ color: '#0b0b0e' })));
+  const X = {
+    vest: part(g.vest, 1), stripes: part(g.stripes, 1, bin.add(new THREE.MeshLambertMaterial({ color: '#e8e8e8', emissive: '#555555' }))), hardhat: part(g.hardhat, 1), muffs: part(g.muffs, 1), band: part(g.band, 1),
+    straw: part(g.straw, 1), poncho: part(g.poncho, 1), apron: part(g.apron, 1), bag: part(g.bag, 1), glasses: part(g.glasses, 1, bin.add(new THREE.MeshBasicMaterial({ color: '#15161a' }))),
+    mask: part(g.mask, 1, bin.add(new THREE.MeshLambertMaterial({ color: '#3a4a3a' }))), basket: part(g.basket, 1, bin.add(new THREE.MeshLambertMaterial({ color: '#b98a50' }))),
+    flowers: part(g.flowers, 1), folder: part(g.folder, 1, bin.add(new THREE.MeshLambertMaterial({ color: '#2a2e38' }))),
+  };
+  const xParts = Object.values(X);
   const chains = part(g.chain, 1), beards = part(g.beard, 1), skirts = part(g.skirt, 1), hoods = part(g.hood, 1);
-  const heads = part(g.head, 1), eyes = part(g.eyes, 1, eyeMat);
-  const hairs = { crop: part(g.hairCrop, 1), afro: part(g.hairAfro, 1), long: part(g.hairLong, 1) };
+  const heads = part(g.head, 1), eyes = part(g.eyes, 1, faceMaterial()), collars = part(g.collar, 1);
+  const hairs = { crop: part(g.hairCrop, 1), afro: part(g.hairAfro, 1), long: part(g.hairLong, 1), bun: part(g.hairBun, 1), bob: part(g.hairBob, 1), curly: part(g.hairCurly, 1) };
   const shadowGeo = bin.add(new THREE.PlaneGeometry(1.1, 1.1));
   shadowGeo.rotateX(-Math.PI / 2);
   const shadows = part(shadowGeo, 1, bin.add(new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false })));
-  const all = [thighs, shins, shoes, pelvis, torso, uppers, fores, hands, caps, beanies, shades, chains, beards, skirts, hoods, heads, eyes, hairs.crop, hairs.afro, hairs.long, shadows];
+  const all = [thighs, shins, shoes, pelvis, torso, uppers, fores, hands, caps, beanies, shades, chains, beards, skirts, hoods, heads, eyes, hairs.crop, hairs.afro, hairs.long, hairs.bun, hairs.bob, hairs.curly, collars, ...xParts, shadows];
 
-  const hairKinds = people.map((p, i) => hairOf(i, p.colors.bald));
+  const hairKinds = people.map((p, i) => (p.colors.bald ? 'none' : p.hair ?? hairOf(i, false)));
 
   // Only the people who are out and on screen are drawn: they are packed into the
   // first slots, so the GPU never touches the rest. Colours follow the packing and
@@ -344,7 +463,12 @@ export function buildCrowdModel(people: CrowdPerson[], bin: Bin, shadowMap: THRE
       }
       set(pelvis, 0, c.bottom); set(skirts, 0, c.bottom); set(torso, 0, c.top); set(hoods, 0, c.top); set(heads, 0, c.skin);
       set(caps, 0, st?.hatColor ?? '#1d1f26'); set(beanies, 0, st?.hatColor ?? '#1d1f26'); set(chains, 0, st?.chain ?? '#e0b43a'); set(beards, 0, c.hair);
-      set(hairs.crop, 0, c.hair); set(hairs.afro, 0, c.hair); set(hairs.long, 0, c.hair);
+      if (st) {
+        set(X.vest, 0, st.vest ?? '#d6f21a'); set(X.hardhat, 0, st.hardhat ?? '#f2c200'); set(X.muffs, 0, st.muffs ?? '#e8731a'); set(X.band, 0, st.band ?? '#ffffff');
+        set(X.straw, 0, st.straw ?? '#d8b46a'); set(X.poncho, 0, st.poncho ?? '#b3262e'); set(X.apron, 0, st.apron ?? '#7a4a2a'); set(X.bag, 0, st.bag ?? '#6b4a2a');
+        set(X.flowers, 0, ['#e0527a', '#f2c200', '#a64dd6', '#ff7a3c'][pi % 4]);
+      }
+      set(hairs.crop, 0, c.hair); set(hairs.afro, 0, c.hair); set(hairs.long, 0, c.hair); set(hairs.bun, 0, c.hair); set(hairs.bob, 0, c.hair); set(hairs.curly, 0, c.hair); set(collars, 0, c.top);
     });
     for (const m of all) if (m.im.instanceColor) m.im.instanceColor.needsUpdate = true;
   };
@@ -371,12 +495,14 @@ export function buildCrowdModel(people: CrowdPerson[], bin: Bin, shadowMap: THRE
     if (!same) { packed = vis; paint(vis); }
     const k = vis.length;
     for (const m of all) m.im.count = k * m.per;
-    if (k === 0) return;
+    const usedX = new Set<unknown>();
+    if (k === 0) { for (const p of xParts) p.im.visible = false; return; }
 
     for (let j = 0; j < k; j++) {
       const i = vis[j];
       const p = poses[i];
       const s = people[i].scale;
+      const st0 = people[i].style;
       const activity = p.activity ?? (p.moving ? 'walk' : 'idle');
       const ph = p.phase;
       const walking = p.moving;
@@ -387,7 +513,7 @@ export function buildCrowdModel(people: CrowdPerson[], bin: Bin, shadowMap: THRE
 
       // The upper body twists against the stride and leans into it.
       const twist = walking ? Math.sin(ph) * 0.14 : activity === 'idle' ? Math.sin(ph * 0.5) * 0.04 : 0;
-      const lean = walking ? 0.07 : activity === 'phone' ? 0.16 : 0;
+      const lean = (walking ? 0.07 : activity === 'phone' ? 0.16 : 0) + (st0?.stoop ?? 0);
       move(torsoM, base, 0, J.waist, 0, lean, twist).multiply(mT.makeTranslation(0, -J.waist, 0));
       // The head counter-turns while walking, scans the street when idle, looks down at a phone.
       const headYaw = walking ? -twist * 0.6 : activity === 'idle' ? Math.sin(ph * 0.55) * 0.35 : activity === 'phone' ? -0.15 : 0;
@@ -413,6 +539,13 @@ export function buildCrowdModel(people: CrowdPerson[], bin: Bin, shadowMap: THRE
       hairs.crop.im.setMatrixAt(j, !hatted && hairKinds[i] === 'crop' ? headM : zero);
       hairs.afro.im.setMatrixAt(j, !hatted && hairKinds[i] === 'afro' ? headM : zero);
       hairs.long.im.setMatrixAt(j, !hatted && hairKinds[i] === 'long' ? headM : zero);
+      hairs.bun.im.setMatrixAt(j, !hatted && hairKinds[i] === 'bun' ? headM : zero);
+      hairs.bob.im.setMatrixAt(j, !hatted && hairKinds[i] === 'bob' ? headM : zero);
+      hairs.curly.im.setMatrixAt(j, !hatted && hairKinds[i] === 'curly' ? headM : zero);
+      collars.im.setMatrixAt(j, torsoM);
+      const on = (part: { im: THREE.InstancedMesh }, yes: unknown, m: THREE.Matrix4) => { if (yes) { part.im.setMatrixAt(j, m); usedX.add(part); } else part.im.setMatrixAt(j, zero); };
+      on(X.vest, st?.vest, torsoM); on(X.stripes, st?.vest, torsoM); on(X.apron, st?.apron, torsoM); on(X.poncho, st?.poncho, torsoM); on(X.bag, st?.bag, torsoM);
+      on(X.hardhat, st?.hardhat, headM); on(X.muffs, st?.muffs, headM); on(X.band, st?.band, headM); on(X.straw, st?.straw, headM); on(X.glasses, st?.glasses, headM); on(X.mask, st?.mask, headM);
       shadows.im.setMatrixAt(j, mT.makeTranslation(p.x, p.y + 0.02, p.z));
 
       // Legs: the thigh swings, and the knee bends while that leg is carried forward.
@@ -445,9 +578,12 @@ export function buildCrowdModel(people: CrowdPerson[], bin: Bin, shadowMap: THRE
         move(elbowM, shoulderM, 0, -J.upperArm, 0, elbowA);
         fores.im.setMatrixAt(j * 2 + idx, elbowM);
         hands.im.setMatrixAt(j * 2 + idx, elbowM);
+        if (side === -1) { on(X.basket, st?.prop === 'basket', elbowM); on(X.flowers, st?.prop === 'basket', elbowM); on(X.folder, st?.prop === 'folder', elbowM); }
       }
     }
     for (const m of all) m.im.instanceMatrix.needsUpdate = true;
+    // Workwear and props are only drawn while somebody on screen is wearing them.
+    for (const p of xParts) p.im.visible = usedX.has(p);
   };
 
   return { group, update };

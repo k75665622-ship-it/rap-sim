@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Bin } from '../src/world/build';
 import { buildVehicle, CAR_KINDS } from '../src/world/vehicles';
+import { archetypeLook, type Archetype } from '../src/world/archetypes';
 import { buildCrowdModel, buildPlayerModel, type Style } from '../src/world/characters';
 
 const base: Style = { femme: false, chest: 1.1, depth: 1, hips: 1, shoulder: 1, sleeve: 'short', legs: 'long', hood: false, hat: 'none', hatColor: '#1d1f26', shades: false, chain: null, beard: false };
@@ -18,7 +19,7 @@ const STYLES: Style[] = [
   { ...base, hood: true, sleeve: 'long', hat: 'beanie', hatColor: '#222' },
 ];
 const mode = new URLSearchParams(location.search).get('mode') ?? 'cars';
-const W = mode === 'sit' ? 700 : 1500, H = mode === 'cars' ? 560 : mode === 'sit' ? 420 : 520;
+const W = mode === 'sit' ? 700 : mode === 'arch' ? 1600 : 1500, H = mode === 'cars' ? 560 : mode === 'sit' ? 420 : mode === 'front' ? 760 : mode === 'arch' ? 700 : 520;
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(W, H);
 document.body.appendChild(renderer.domElement);
@@ -45,6 +46,26 @@ if (mode === 'cars') {
   const cam = new THREE.PerspectiveCamera(32, W / H, 0.1, 200);
   cam.position.set(-6, 7.5, -30);
   cam.lookAt(0, 1.0, 0);
+  renderer.render(scene, cam);
+} else if (mode === 'front') {
+  const people = Array.from({ length: 8 }, (_, i) => ({ colors: { skin: ['#6b3f2a', '#c68a62', '#4a2c20', '#8d5a3b'][i % 4], top: ['#3f8f46', '#8a9bd6', '#c8a27a', '#2b2f3a', '#c0392b', '#e8e8e4', '#6b46c1', '#d69e2e'][i], bottom: ['#2c4a78', '#2b2f3a', '#6b7280', '#1f2937'][i % 4], shoes: '#f4f4f4', hair: ['#141110', '#3b2a20', '#9aa0a6', '#141110', '#7a4b2a', '#141110', '#3b2a20', '#141110'][i], bald: false }, scale: 1, style: STYLES[i] }));
+  const crowd = buildCrowdModel(people, bin, new THREE.Texture());
+  scene.add(crowd.group);
+  crowd.update(people.map((_, i) => ({ visible: true, x: (i - 3.5) * 0.95, y: 0, z: 0, rot: 0, phase: 0, moving: false, activity: 'idle' as const })));
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 100);
+  cam.position.set(0, 1.0, 7.2);
+  cam.lookAt(0, 0.95, 0);
+  renderer.render(scene, cam);
+} else if (mode === 'arch') {
+  const kinds: Archetype[] = ['urban', 'pro', 'elder', 'jogger', 'marshal', 'baggage', 'fueler', 'tower', 'foodvendor', 'artisan', 'florist', 'merch'];
+  const looks = kinds.map((k, i) => archetypeLook(k, i + 2));
+  const people = looks.map((l) => ({ colors: l.colors, scale: l.scale * 1.05, style: l.style, hair: l.hair }));
+  const crowd = buildCrowdModel(people, bin, new THREE.Texture());
+  scene.add(crowd.group);
+  crowd.update(people.map((_, i) => ({ visible: true, x: (i - 5.5) * 1.15, y: 0, z: 0, rot: 0.25, phase: 0, moving: false, activity: 'idle' as const })));
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 100);
+  cam.position.set(0, 1.05, 11.5);
+  cam.lookAt(0, 0.95, 0);
   renderer.render(scene, cam);
 } else if (mode === 'sit') {
   // A seated person, side-on, as the interiors pose them.

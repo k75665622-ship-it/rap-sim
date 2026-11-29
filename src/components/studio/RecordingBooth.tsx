@@ -168,8 +168,13 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
     beatRef.current?.stop(); beatRef.current = null;
     mixRef.current?.stop(); mixRef.current = null;
     try { monitorRef.current?.stop(); } catch { /* ended */ } monitorRef.current = null;
-    if (recRef.current && recRef.current.state !== 'inactive') recRef.current.stop();
-    streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null;
+    if (recRef.current && recRef.current.state !== 'inactive') {
+      try { recRef.current.requestData(); } catch { /* not recording */ }
+      recRef.current.stop();
+    }
+    // Close the mic a moment later, so the recorder has flushed its last data first.
+    const live = streamRef.current; streamRef.current = null;
+    if (live) window.setTimeout(() => live.getTracks().forEach((t) => t.stop()), 600);
     if (tickRef.current !== null) cancelAnimationFrame(tickRef.current); tickRef.current = null;
     setLevel(0);
     setPreviewing(null);
@@ -242,7 +247,15 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
     streamRef.current = stream;
     const c = ctx();
     const an = c.createAnalyser(); an.fftSize = 512;
-    c.createMediaStreamSource(stream).connect(an);
+    const micSrc = c.createMediaStreamSource(stream);
+    micSrc.connect(an);
+    // A second, plain copy of the voice straight off the mic. If the recorder ever hands back
+    // a short or silent file (some phones do), this is what the take is made from instead.
+    const pcm: Float32Array[] = [];
+    const tap = c.createScriptProcessor(4096, 1, 1);
+    const mute = c.createGain(); mute.gain.value = 0;
+    tap.onaudioprocess = (ev) => { if (rec.state === 'recording') pcm.push(new Float32Array(ev.inputBuffer.getChannelData(0))); };
+    micSrc.connect(tap); tap.connect(mute); mute.connect(c.destination);
     const buf = new Uint8Array(an.fftSize);
     const mime = pickMime();
     const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -260,7 +273,27 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
     };
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
-      const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' });
+      let blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' });
+      // Is the recorder's file whole? Compare it with the raw copy of the mic.
+      try {
+        const n = pcm.reduce((a, x) => a + x.length, 0);
+        if (n > c.sampleRate) {
+          const raw = c.createBuffer(1, n, c.sampleRate);
+          const ch = raw.getChannelData(0); let o = 0;
+          for (const x of pcm) { ch.set(x, o); o += x.length; }
+          let peakRaw = 0; for (let i = 0; i < n; i += 17) peakRaw = Math.max(peakRaw, Math.abs(ch[i]));
+          let useRaw = true;
+          if (blob.size > 0) {
+            try {
+              const d = await decode(blob);
+              const dc = d.getChannelData(0); let peakRec = 0; for (let i = 0; i < dc.length; i += 17) peakRec = Math.max(peakRec, Math.abs(dc[i]));
+              useRaw = d.duration < raw.duration * 0.8 || (peakRec < 0.003 && peakRaw > 0.01);
+            } catch { useRaw = true; }
+          }
+          if (useRaw) blob = toWav(raw);
+        }
+      } catch { /* keep the recorder's file */ }
+      try { tap.disconnect(); mute.disconnect(); micSrc.disconnect(); } catch { /* gone */ }
       const seconds = Math.min(MAX_SECONDS, Math.round((performance.now() - startRef.current) / 1000));
       if (pass.kind === 'take') {
         if (seconds < 3) { setMsg('Too short — rap for at least a few seconds.'); return; }
@@ -303,7 +336,7 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
     }
     setRecKind(pass.kind);
     setMode('count');
-    window.setTimeout(() => { if (recRef.current !== rec) return; rec.start(); startRef.current = performance.now(); setMode('rec'); }, Math.max(0, (at - c.currentTime + openAt) * 1000));
+    window.setTimeout(() => { if (recRef.current !== rec) return; rec.start(500); startRef.current = performance.now(); setMode('rec'); }, Math.max(0, (at - c.currentTime + openAt) * 1000));
     const cap = pass.kind === 'take' || pass.kind === 'punch' ? MAX_SECONDS : Math.max(3, target?.seconds ?? MAX_SECONDS);
     const loop = () => {
       an.getByteTimeDomainData(buf);

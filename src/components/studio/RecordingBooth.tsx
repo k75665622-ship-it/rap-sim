@@ -16,6 +16,7 @@ import { calibrationNudge, setupSeen, type Calibration } from '../../audio/calib
 import { BoothSetup } from './BoothSetup';
 import { Academy } from './Academy';
 import { splice, alignLayer, bake, toWav, LAYER_KINDS, type LayerKind } from '../../audio/takeedit';
+import { makeRecorder, type Recorder } from '../../audio/capture';
 import { stopPreview } from '../../audio/preview';
 import { levelFor, DEFAULT_FX, FX_PRESETS, withPreset, suggestedPreset, playMix, renderSong, downloadBlob, createBus, prepareVocal, type Mix, type Prepared } from '../../audio/vocalfx';
 import { BarStrip } from './BarStrip';
@@ -32,11 +33,6 @@ type Pass = { kind: 'take' | 'punch' | LayerKind; target?: Take; bar?: number };
 const tier = (n: number) => (n >= 80 ? 'Studio ready' : n >= 60 ? 'Solid' : n >= 40 ? 'Rough' : 'Redo');
 const MODE_KEY = 'rl_vox_mode';
 
-function pickMime(): string {
-  const opts = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
-  for (const m of opts) if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(m)) return m;
-  return '';
-}
 const specOf = (b: OwnedBeat) => beatSpecFor(String(b.genre), b.bpm, b.id, b.quality, b.producerId ?? b.producerName, b.mood);
 const keyOf = (sp: BeatSpec) => `${KEYS[sp.root]}${sp.major ? '' : 'm'}`;
 const barOf = (sp: BeatSpec | null) => (60 / (sp?.bpm ?? 90)) * 4;
@@ -118,7 +114,7 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
   const busRef = useRef<GainNode | null>(null);
   const beatRef = useRef<BeatPlayer | null>(null);
   const mixRef = useRef<Mix | null>(null);
-  const recRef = useRef<MediaRecorder | null>(null);
+  const recRef = useRef<Recorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const tickRef = useRef<number | null>(null);
   const startRef = useRef(0);
@@ -168,13 +164,11 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
     beatRef.current?.stop(); beatRef.current = null;
     mixRef.current?.stop(); mixRef.current = null;
     try { monitorRef.current?.stop(); } catch { /* ended */ } monitorRef.current = null;
-    if (recRef.current && recRef.current.state !== 'inactive') {
-      try { recRef.current.requestData(); } catch { /* not recording */ }
-      recRef.current.stop();
-    }
-    // Close the mic a moment later, so the recorder has flushed its last data first.
-    const live = streamRef.current; streamRef.current = null;
-    if (live) window.setTimeout(() => live.getTracks().forEach((t) => t.stop()), 600);
+    const recording = !!recRef.current && recRef.current.state !== 'inactive';
+    if (recording) recRef.current!.stop();
+    // The microphone is let go only after the recorder has had time to hand over the last of the take.
+    const mic = streamRef.current; streamRef.current = null;
+    if (mic) { if (recording) window.setTimeout(() => mic.getTracks().forEach((t) => t.stop()), 600); else mic.getTracks().forEach((t) => t.stop()); }
     if (tickRef.current !== null) cancelAnimationFrame(tickRef.current); tickRef.current = null;
     setLevel(0);
     setPreviewing(null);
@@ -237,6 +231,10 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
     if (pass.kind === 'take' && takes.length >= 3) { setMsg('Three takes max — delete one first.'); return; }
     stopAll();
     setMsg(null);
+    // Wake the audio engine now, while the tap still counts. Asking for the microphone first can
+    // use the tap up and leave the engine asleep on a phone: the beat never plays and the clock never runs.
+    const c = ctx();
+    await c.resume().catch(() => { /* still asleep: the next tap will wake it */ });
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
@@ -245,21 +243,12 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
       return;
     }
     streamRef.current = stream;
-    const c = ctx();
     const an = c.createAnalyser(); an.fftSize = 512;
-    const micSrc = c.createMediaStreamSource(stream);
-    micSrc.connect(an);
-    // A second, plain copy of the voice straight off the mic. If the recorder ever hands back
-    // a short or silent file (some phones do), this is what the take is made from instead.
-    const pcm: Float32Array[] = [];
-    const tap = c.createScriptProcessor(4096, 1, 1);
-    const mute = c.createGain(); mute.gain.value = 0;
-    tap.onaudioprocess = (ev) => { if (rec.state === 'recording') pcm.push(new Float32Array(ev.inputBuffer.getChannelData(0))); };
-    micSrc.connect(tap); tap.connect(mute); mute.connect(c.destination);
+    c.createMediaStreamSource(stream).connect(an);
     const buf = new Uint8Array(an.fftSize);
-    const mime = pickMime();
-    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-    const chunks: BlobPart[] = [];
+    let rec: Recorder;
+    try { rec = await makeRecorder(c, stream, MAX_SECONDS + 2); }
+    catch { setMsg('This phone could not start the recorder. Try again, or restart the game.'); stopAll(); return; }
     const at = c.currentTime + 0.05;
     const bar = barOf(spec);
     // When, on the beat's clock, the mic opens: after the count-in bar, or at the bar you punch in.
@@ -271,30 +260,14 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
       const inLat = (stream.getAudioTracks()[0]?.getSettings() as MediaTrackSettings & { latency?: number })?.latency || 0;
       lead = Math.max(0, Math.min(openAt + 0.6, c.currentTime - at - out - inLat));
     };
-    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    rec.onstop = async () => {
-      let blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' });
-      // Is the recorder's file whole? Compare it with the raw copy of the mic.
-      try {
-        const n = pcm.reduce((a, x) => a + x.length, 0);
-        if (n > c.sampleRate) {
-          const raw = c.createBuffer(1, n, c.sampleRate);
-          const ch = raw.getChannelData(0); let o = 0;
-          for (const x of pcm) { ch.set(x, o); o += x.length; }
-          let peakRaw = 0; for (let i = 0; i < n; i += 17) peakRaw = Math.max(peakRaw, Math.abs(ch[i]));
-          let useRaw = true;
-          if (blob.size > 0) {
-            try {
-              const d = await decode(blob);
-              const dc = d.getChannelData(0); let peakRec = 0; for (let i = 0; i < dc.length; i += 17) peakRec = Math.max(peakRec, Math.abs(dc[i]));
-              useRaw = d.duration < raw.duration * 0.8 || (peakRec < 0.003 && peakRaw > 0.01);
-            } catch { useRaw = true; }
-          }
-          if (useRaw) blob = toWav(raw);
-        }
-      } catch { /* keep the recorder's file */ }
-      try { tap.disconnect(); mute.disconnect(); micSrc.disconnect(); } catch { /* gone */ }
-      const seconds = Math.min(MAX_SECONDS, Math.round((performance.now() - startRef.current) / 1000));
+    rec.onstop = async (res) => {
+      const blob = res.blob;
+      const seconds = Math.min(MAX_SECONDS, Math.round(res.seconds));
+      // A take that played back as nothing used to be saved as if it were fine. Say so instead.
+      if (res.peak >= 0 && res.peak < 0.004) {
+        setMsg('The microphone only picked up silence. Check the game is allowed to use it, that no other app is using it, and try again.');
+        return;
+      }
       if (pass.kind === 'take') {
         if (seconds < 3) { setMsg('Too short — rap for at least a few seconds.'); return; }
         const id = Date.now();
@@ -336,7 +309,7 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
     }
     setRecKind(pass.kind);
     setMode('count');
-    window.setTimeout(() => { if (recRef.current !== rec) return; rec.start(500); startRef.current = performance.now(); setMode('rec'); }, Math.max(0, (at - c.currentTime + openAt) * 1000));
+    window.setTimeout(() => { if (recRef.current !== rec) return; rec.start(); startRef.current = performance.now(); setMode('rec'); }, Math.max(0, (at - c.currentTime + openAt) * 1000));
     const cap = pass.kind === 'take' || pass.kind === 'punch' ? MAX_SECONDS : Math.max(3, target?.seconds ?? MAX_SECONDS);
     const loop = () => {
       an.getByteTimeDomainData(buf);
@@ -357,7 +330,10 @@ export function RecordingBooth({ onClose, songId: initial, fresh, beatId: initia
     stopAll(); stopPreview();
     if (!spec) return;
     try {
+      const c = ctx();
+      if (c.state !== 'running') await c.resume().catch(() => { /* the tap that started this should wake it */ });
       const voice = await ready(blob, layers);
+      if (voice.main.duration < 0.4) { setMsg('That take is empty, so there is nothing to play. Record it again.'); return; }
       mixRef.current = playMix(ctx(), spec, voice, fx, lead, hookBars, () => { mixRef.current = null; setPlayingId(null); setMode('idle'); });
       setPlayingId(id);
       setMode('play');

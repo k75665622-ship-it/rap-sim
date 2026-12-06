@@ -46,8 +46,11 @@ export function describeEffects(fx: Effect[]): { text: string; good: boolean | n
   return out;
 }
 
-const card = 'pointer-events-auto w-[min(92vw,400px)] rounded-[18px] bg-[#101219]/95 backdrop-blur border border-white/12 shadow-2xl rl-fade';
-const btn = 'h-11 rounded-[12px] font-bold text-[14px] transition active:scale-[0.98]';
+// Premium card + button styles — deeper glass, cleaner hierarchy, softer edges.
+const card = 'pointer-events-auto w-[min(92vw,420px)] rounded-[22px] bg-[#0c0e14]/92 backdrop-blur-xl border border-white/[0.14] shadow-[0_24px_64px_rgba(0,0,0,0.55)] rl-fade';
+const btn = 'h-11 rounded-[14px] font-bold text-[14px] transition active:scale-[0.97] tracking-tight';
+const btnPrimary = `${btn} flex-1 bg-gradient-to-b from-amber-300 to-amber-500 text-black shadow-[0_4px_16px_rgba(255,194,26,0.25)] hover:from-amber-200 hover:to-amber-400`;
+const btnGhost = `${btn} px-4 border border-white/15 text-ink2 hover:bg-white/5`;
 
 export function MissionHud({ touch }: { touch: boolean }) {
   const m = useMission();
@@ -61,12 +64,12 @@ export function MissionHud({ touch }: { touch: boolean }) {
     return (
       <button
         onClick={() => missions.begin(d.node)}
-        className={`pointer-events-auto absolute top-[52px] left-1/2 -translate-x-1/2 h-8 pl-2 pr-3 rounded-full bg-black/75 backdrop-blur border border-amber/70 flex items-center gap-1.5 text-[12px] font-bold rl-fade`}
+        className="pointer-events-auto absolute top-[52px] left-1/2 -translate-x-1/2 h-9 pl-2 pr-3.5 rounded-full bg-black/80 backdrop-blur-md border border-amber-400/60 shadow-[0_4px_20px_rgba(255,194,26,0.15)] flex items-center gap-2 text-[12px] font-bold rl-fade hover:border-amber-300/80 transition"
         data-testid="mission-pill"
       >
-        <span className="w-5 h-5 rounded-full bg-amber text-black text-[11px] flex items-center justify-center">▶</span>
+        <span className="w-5 h-5 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-black text-[11px] flex items-center justify-center shadow-sm">▶</span>
         <span className="max-w-[230px] truncate">{n.title}</span>
-        <span className="text-amber">Start</span>
+        <span className="text-amber-300">Start</span>
       </button>
     );
   }
@@ -79,36 +82,36 @@ export function MissionHud({ touch }: { touch: boolean }) {
     const left = story ? triesLeft(story, m.node) : 0;
     const p = m.preview;
     return (
-      <div className="absolute inset-0 flex items-center justify-center p-4 bg-black/45 pointer-events-auto" data-testid="mission-brief">
+      <div className="absolute inset-0 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] pointer-events-auto" data-testid="mission-brief">
         <div className={card}>
-          <div className="px-5 pt-4 pb-3 border-b border-white/10" style={{ background: `linear-gradient(135deg, ${from.color}22, transparent 70%)` }}>
-            <div className="text-[10px] tracking-[0.2em] font-black text-amber">MISSION</div>
-            <div className="text-[20px] font-black leading-tight mt-0.5">{n.title}</div>
-            <div className="text-[12px] text-ink2 mt-1 flex items-center gap-1.5"><span>{from.emoji}</span><span>{from.name}</span></div>
+          <div className="px-5 pt-5 pb-3.5 border-b border-white/[0.08]" style={{ background: `linear-gradient(145deg, ${from.color}28, transparent 75%)` }}>
+            <div className="text-[10px] tracking-[0.22em] font-black text-amber-300/90">MISSION</div>
+            <div className="text-[22px] font-black leading-tight mt-1 tracking-tight">{n.title}</div>
+            <div className="text-[12px] text-ink2 mt-1.5 flex items-center gap-1.5"><span className="text-[14px]">{from.emoji}</span><span className="font-medium">{from.name}</span></div>
           </div>
-          <div className="px-5 py-3 space-y-2 max-h-[34vh] overflow-y-auto">
+          <div className="px-5 py-3.5 space-y-2.5 max-h-[34vh] overflow-y-auto">
             {n.lines.map((l, i) => (
               l.who === 'narr'
-                ? <p key={i} className="text-[13px] italic text-ink2 leading-snug">{tok(l.text)}</p>
-                : <p key={i} className="text-[13px] leading-snug"><b style={{ color: (CAST[l.who] ?? from).color }}>{(CAST[l.who] ?? from).name}:</b> {tok(l.text)}</p>
+                ? <p key={i} className="text-[13px] italic text-ink2/90 leading-relaxed">{tok(l.text)}</p>
+                : <p key={i} className="text-[13px] leading-relaxed"><b style={{ color: (CAST[l.who] ?? from).color }}>{(CAST[l.who] ?? from).name}:</b> {tok(l.text)}</p>
             ))}
           </div>
-          <div className="mx-5 mb-3 rounded-[12px] bg-white/5 border border-white/10 px-3 py-2.5">
-            <div className="text-[11px] uppercase tracking-wider text-ink3 font-bold">Objective</div>
-            <div className="text-[14px] font-semibold mt-0.5">{tok(spec.objective)}</div>
+          <div className="mx-5 mb-3 rounded-[14px] bg-white/[0.04] border border-white/[0.08] px-3.5 py-3">
+            <div className="text-[10px] uppercase tracking-[0.16em] text-ink3 font-bold">Objective</div>
+            <div className="text-[14px] font-semibold mt-1 leading-snug">{tok(spec.objective)}</div>
             {p ? (
-              <div className="flex items-center gap-3 mt-2 text-[12px] num">
-                <span title="Time allowed">⏱ {clock(p.limit)}</span>
+              <div className="flex items-center gap-3 mt-2.5 text-[12px] num">
+                <span title="Time allowed" className="text-white/80">⏱ {clock(p.limit)}</span>
                 <span style={{ color: MEDAL.gold.color }} title="Finish within this time for gold">🥇 under {clock(p.gold)}</span>
                 <span style={{ color: MEDAL.silver.color }} title="Finish within this time for silver">🥈 under {clock(p.silver)}</span>
                 <span className="text-ink3 ml-auto">{left} {left === 1 ? 'try' : 'tries'}</span>
               </div>
             ) : null}
-            {p && p.stops.length > 1 ? <div className="text-[11px] text-ink3 mt-1 truncate">Route: {p.stops.join(' → ')}</div> : null}
+            {p && p.stops.length > 1 ? <div className="text-[11px] text-ink3 mt-1.5 truncate">Route: {p.stops.join(' → ')}</div> : null}
           </div>
           <div className="px-5 pb-4 flex gap-2">
-            <button onClick={() => missions.dismiss()} className={`${btn} px-4 border border-white/15 text-ink2`} data-testid="mission-later">Not now</button>
-            <button onClick={() => missions.start()} className={`${btn} flex-1 bg-amber text-black`} data-testid="mission-start">Start{touch ? '' : ' · E'}</button>
+            <button onClick={() => missions.dismiss()} className={btnGhost} data-testid="mission-later">Not now</button>
+            <button onClick={() => missions.start()} className={btnPrimary} data-testid="mission-start">Start{touch ? '' : ' · E'}</button>
           </div>
         </div>
       </div>
@@ -129,18 +132,18 @@ export function MissionHud({ touch }: { touch: boolean }) {
     const left = r.limit ? r.limit - r.t : 0;
     const hot = r.limit > 0 && left < 10;
     return (
-      <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-[min(70vw,360px)] rounded-[14px] bg-black/70 backdrop-blur border border-amber/50 px-3 py-2 rl-fade" data-testid="mission-play">
+      <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-[min(72vw,380px)] rounded-[16px] bg-black/75 backdrop-blur-md border border-amber-400/40 shadow-[0_8px_32px_rgba(0,0,0,0.4)] px-3.5 py-2.5 rl-fade" data-testid="mission-play">
         <div className="flex items-center gap-2">
-          <span className="text-[10px] tracking-[0.18em] font-black text-amber">{r.steps > 1 ? `STOP ${Math.min(r.stepNo + 1, r.steps)}/${r.steps}` : 'MISSION'}</span>
-          {r.limit ? <span className={`ml-auto text-[22px] leading-none font-black num ${hot ? 'text-red-400 animate-pulse' : ''}`} data-testid="mission-timer">{clock(left)}</span> : null}
+          <span className="text-[10px] tracking-[0.2em] font-black text-amber-300/90">{r.steps > 1 ? `STOP ${Math.min(r.stepNo + 1, r.steps)}/${r.steps}` : 'MISSION'}</span>
+          {r.limit ? <span className={`ml-auto text-[24px] leading-none font-black num tabular-nums ${hot ? 'text-red-400 animate-pulse' : 'text-white'}`} data-testid="mission-timer">{clock(left)}</span> : null}
         </div>
-        <div className="flex items-baseline gap-2 mt-0.5">
-          <div className="text-[13px] font-semibold truncate flex-1" data-testid="mission-step">{tok(r.step)}</div>
-          {gpsState.target && gpsState.dist > 0 ? <span className="text-[12px] text-amber num shrink-0">{gpsState.dist < 1000 ? `${Math.round(gpsState.dist / 5) * 5} m` : `${(gpsState.dist / 1000).toFixed(1)} km`}</span> : null}
+        <div className="flex items-baseline gap-2 mt-1">
+          <div className="text-[13px] font-semibold truncate flex-1 text-white/95" data-testid="mission-step">{tok(r.step)}</div>
+          {gpsState.target && gpsState.dist > 0 ? <span className="text-[12px] text-amber-300/90 num shrink-0 tabular-nums">{gpsState.dist < 1000 ? `${Math.round(gpsState.dist / 5) * 5} m` : `${(gpsState.dist / 1000).toFixed(1)} km`}</span> : null}
         </div>
         {r.limit ? (
-          <div className="h-1 rounded bg-white/10 mt-1.5 overflow-hidden">
-            <div className={`h-full ${hot ? 'bg-red-400' : 'bg-amber'}`} style={{ width: `${Math.max(0, Math.min(100, (left / r.limit) * 100))}%` }} />
+          <div className="h-1.5 rounded-full bg-white/10 mt-2 overflow-hidden">
+            <div className={`h-full rounded-full transition-[width] duration-100 ${hot ? 'bg-red-400' : 'bg-gradient-to-r from-amber-400 to-amber-300'}`} style={{ width: `${Math.max(0, Math.min(100, (left / r.limit) * 100))}%` }} />
           </div>
         ) : null}
       </div>
@@ -156,8 +159,8 @@ export function MissionHud({ touch }: { touch: boolean }) {
           <div className="text-[20px] font-black mt-0.5">{m.fail.why}</div>
           <div className="text-[13px] text-ink2 mt-1">{m.fail.note}. {m.fail.triesLeft} {m.fail.triesLeft === 1 ? 'try' : 'tries'} left. Another go takes about {mins} minutes of the day.</div>
           <div className="flex gap-2 mt-4">
-            <button onClick={() => missions.giveUp()} className={`${btn} px-4 border border-white/15 text-ink2`} data-testid="mission-giveup">Let it go</button>
-            <button onClick={() => missions.start()} className={`${btn} flex-1 bg-amber text-black`} data-testid="mission-retry">Try again{touch ? '' : ' · E'}</button>
+            <button onClick={() => missions.giveUp()} className={btnGhost} data-testid="mission-giveup">Let it go</button>
+            <button onClick={() => missions.start()} className={btnPrimary} data-testid="mission-retry">Try again{touch ? '' : ' · E'}</button>
           </div>
         </div>
       </div>
@@ -168,24 +171,24 @@ export function MissionHud({ touch }: { touch: boolean }) {
     const md = MEDAL[m.result.medal];
     const changes = describeEffects(m.result.fx);
     return (
-      <div className="absolute inset-0 flex items-center justify-center p-4 bg-black/45 pointer-events-auto" data-testid="mission-result">
+      <div className="absolute inset-0 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] pointer-events-auto" data-testid="mission-result">
         <div className={`${card} overflow-hidden`}>
-          <div className="px-5 pt-5 pb-4 text-center" style={{ background: `radial-gradient(circle at 50% 0%, ${md.color}33, transparent 70%)` }}>
-            <div className="text-[56px] leading-none">{md.icon}</div>
-            <div className="text-[22px] font-black mt-1" style={{ color: md.color }} data-testid="mission-medal">{md.label}</div>
-            <div className="text-[12px] text-ink3 mt-0.5">{n.title} · {m.result.note}</div>
+          <div className="px-5 pt-6 pb-4 text-center" style={{ background: `radial-gradient(circle at 50% 0%, ${md.color}40, transparent 72%)` }}>
+            <div className="text-[60px] leading-none drop-shadow-lg">{md.icon}</div>
+            <div className="text-[24px] font-black mt-1.5 tracking-tight" style={{ color: md.color }} data-testid="mission-medal">{md.label}</div>
+            <div className="text-[12px] text-ink3 mt-1">{n.title} · {m.result.note}</div>
           </div>
-          {m.result.say ? <p className="px-5 text-[14px] leading-snug text-center">{tok(m.result.say)}</p> : null}
+          {m.result.say ? <p className="px-5 text-[14px] leading-relaxed text-center text-white/90">{tok(m.result.say)}</p> : null}
           {changes.length ? (
-            <div className="mx-5 mt-3 rounded-[12px] bg-white/5 border border-white/10 px-3 py-2.5">
-              <div className="text-[11px] uppercase tracking-wider text-ink3 font-bold mb-1">What changed</div>
-              <ul className="space-y-1">
+            <div className="mx-5 mt-3.5 rounded-[14px] bg-white/[0.04] border border-white/[0.08] px-3.5 py-3">
+              <div className="text-[10px] uppercase tracking-[0.16em] text-ink3 font-bold mb-1.5">What changed</div>
+              <ul className="space-y-1.5">
                 {changes.map((c, i) => <li key={i} className={`text-[13px] leading-snug ${c.good === true ? 'text-rise' : c.good === false ? 'text-red-300' : 'text-ink2 italic'}`}>{tok(c.text)}</li>)}
               </ul>
             </div>
           ) : null}
           <div className="p-5 pt-4">
-            <button onClick={() => missions.continue()} className={`${btn} w-full bg-amber text-black`} data-testid="mission-continue">Continue{touch ? '' : ' · E'}</button>
+            <button onClick={() => missions.continue()} className={`${btnPrimary} w-full`} data-testid="mission-continue">Continue{touch ? '' : ' · E'}</button>
           </div>
         </div>
       </div>

@@ -77,14 +77,14 @@ export function Hud({ onExit }: { onExit: () => void }) {
       <div className="absolute top-0 left-0 right-0 p-2.5 sm:p-3 flex items-start gap-2">
         <button
           onClick={onExit}
-          className="pointer-events-auto h-9 px-3 rounded-full bg-black/55 backdrop-blur border border-white/10 text-[13px] font-semibold hover:bg-black/70"
+          className="pointer-events-auto h-9 px-3.5 rounded-full bg-black/60 backdrop-blur-md border border-white/[0.12] text-[13px] font-semibold hover:bg-black/75 hover:border-white/20 transition shadow-sm"
         >
           {touch ? '☰' : '☰ Overview'}
         </button>
         <button
           onClick={() => (phoneOut ? phone.close() : phone.open())}
           aria-label="Phone"
-          className="pointer-events-auto relative h-9 pl-2.5 pr-3 rounded-full bg-black/55 backdrop-blur border border-white/10 text-[13px] font-semibold hover:bg-black/70 flex items-center gap-1.5"
+          className="pointer-events-auto relative h-9 pl-2.5 pr-3.5 rounded-full bg-black/60 backdrop-blur-md border border-white/[0.12] text-[13px] font-semibold hover:bg-black/75 hover:border-white/20 transition shadow-sm flex items-center gap-1.5"
         >
           <svg width="14" height="18" viewBox="0 0 14 18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="1" y="1" width="12" height="16" rx="2.5" /><path d="M5.5 14h3" strokeLinecap="round" /></svg>
           {touch ? null : <>Phone<span className="text-ink3 font-normal"> · P</span></>}

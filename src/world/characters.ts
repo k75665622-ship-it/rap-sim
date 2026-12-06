@@ -45,25 +45,56 @@ let faceMatCache: THREE.MeshBasicMaterial | null = null;
 /** One shared face: soft eyes with whites and irises, brows and a small smile, on a transparent sheet. */
 export function faceMaterial(): THREE.MeshBasicMaterial {
   if (faceMatCache) return faceMatCache;
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 384;
   const g = cv.getContext('2d')!;
-  g.clearRect(0, 0, 256, 256);
+  g.clearRect(0, 0, 384, 384);
+  const s = 384 / 256; // scale from the old 256 layout
   const eye = (cx: number) => {
-    g.fillStyle = '#f4efe8'; g.beginPath(); g.ellipse(cx, 120, 30, 19, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#3a2316'; g.beginPath(); g.arc(cx, 121, 14, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#0a0706'; g.beginPath(); g.arc(cx, 121, 7.5, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx + 5, 116, 3.2, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#1a100b'; g.lineWidth = 5; g.beginPath(); g.ellipse(cx, 120, 30, 19, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+    const x = cx * s, y = 120 * s;
+    // Soft eye white
+    g.fillStyle = '#f6f1ea';
+    g.beginPath(); g.ellipse(x, y, 32 * s, 20 * s, 0, 0, Math.PI * 2); g.fill();
+    // Iris
+    g.fillStyle = '#3d2618';
+    g.beginPath(); g.arc(x, y + 1 * s, 15 * s, 0, Math.PI * 2); g.fill();
+    // Pupil
+    g.fillStyle = '#0a0706';
+    g.beginPath(); g.arc(x, y + 1 * s, 8 * s, 0, Math.PI * 2); g.fill();
+    // Catchlight
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(x + 5 * s, y - 4 * s, 3.5 * s, 0, Math.PI * 2); g.fill();
+    // Upper lid
+    g.strokeStyle = '#1a100b';
+    g.lineWidth = 5.5 * s;
+    g.beginPath(); g.ellipse(x, y, 32 * s, 20 * s, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
   };
   eye(78); eye(178);
-  g.strokeStyle = '#1b120d'; g.lineWidth = 7; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(44, 90); g.quadraticCurveTo(78, 70, 110, 88); g.stroke();
-  g.beginPath(); g.moveTo(146, 88); g.quadraticCurveTo(178, 70, 212, 90); g.stroke();
-  g.strokeStyle = '#6a2d2a'; g.lineWidth = 8; g.beginPath(); g.moveTo(88, 192); g.quadraticCurveTo(128, 214, 168, 192); g.stroke();
-  g.strokeStyle = 'rgba(30,16,10,0.35)'; g.lineWidth = 3; g.beginPath(); g.moveTo(116, 156); g.quadraticCurveTo(128, 170, 142, 156); g.stroke();
+  // Brows — slightly softer and more natural
+  g.strokeStyle = '#1b120d';
+  g.lineWidth = 6.5 * s;
+  g.lineCap = 'round';
+  g.beginPath(); g.moveTo(44 * s, 90 * s); g.quadraticCurveTo(78 * s, 68 * s, 112 * s, 88 * s); g.stroke();
+  g.beginPath(); g.moveTo(146 * s, 88 * s); g.quadraticCurveTo(178 * s, 68 * s, 214 * s, 90 * s); g.stroke();
+  // Smile
+  g.strokeStyle = '#6a2d2a';
+  g.lineWidth = 7.5 * s;
+  g.beginPath(); g.moveTo(88 * s, 192 * s); g.quadraticCurveTo(128 * s, 216 * s, 168 * s, 192 * s); g.stroke();
+  // Soft nose hint
+  g.strokeStyle = 'rgba(30,16,10,0.32)';
+  g.lineWidth = 3 * s;
+  g.beginPath(); g.moveTo(116 * s, 156 * s); g.quadraticCurveTo(128 * s, 172 * s, 142 * s, 156 * s); g.stroke();
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  faceMatCache = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  tex.anisotropy = 4;
+  faceMatCache = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    alphaTest: 0.15,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
   return faceMatCache;
 }
 

@@ -54,10 +54,21 @@ export function buildKitchen(bin: Bin): Interior {
   const W = 5, D = 4, H = 3.3;
   const walls: Array<[THREE.Mesh, 'N' | 'S' | 'E' | 'W']> = [];
 
-  // Floor: chequered tiles.
-  const checker = canvasTex(bin, 64, 64, (g) => { g.fillStyle = '#d9c7a1'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#b9a47a'; g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32); }, [10, 8]);
+  // Floor: chequered tiles with a bit more depth and variation.
+  const checker = canvasTex(bin, 128, 128, (g) => {
+    g.fillStyle = '#dcc9a4'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#bda67c'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64);
+    // Subtle grout + wear.
+    g.strokeStyle = 'rgba(80,60,30,0.18)'; g.lineWidth = 2;
+    g.strokeRect(0, 0, 64, 64); g.strokeRect(64, 64, 64, 64);
+    g.strokeRect(64, 0, 64, 64); g.strokeRect(0, 64, 64, 64);
+    for (let i = 0; i < 40; i++) {
+      g.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`;
+      g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+    }
+  }, [10, 8]);
   const floor = new THREE.Mesh(bin.add(new THREE.PlaneGeometry(W * 2, D * 2)), bin.add(new THREE.MeshLambertMaterial({ map: checker })));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(KX, 0.01, 0); group.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(KX, 0.01, 0); floor.receiveShadow = true; group.add(floor);
   // A rug by the door.
   const rug = new THREE.Mesh(bin.add(new THREE.PlaneGeometry(2.6, 1.4)), mat('#9a2f2f'));
   rug.rotation.x = -Math.PI / 2; rug.position.set(KX, 0.02, 3.1); group.add(rug);
@@ -126,12 +137,15 @@ export function buildKitchen(bin: Bin): Interior {
   const poster = new THREE.Mesh(bin.add(new THREE.PlaneGeometry(0.7, 1.05)), bin.add(new THREE.MeshBasicMaterial({ map: flyer })));
   poster.position.set(KX - W + 0.02, 1.7, 1.2); poster.rotation.y = Math.PI / 2; group.add(poster);
 
-  // Warm bulbs.
+  // Warm bulbs — slightly richer colour and falloff so the kitchen feels lived-in.
   const lights: THREE.PointLight[] = [];
   for (const [lx, lz] of [[-3, 0.5], [1, 0.8], [3, -2.2]] as Array<[number, number]>) {
-    const bulb = new THREE.Mesh(bin.add(new THREE.SphereGeometry(0.12, 10, 8)), bin.add(new THREE.MeshBasicMaterial({ color: '#ffe3a0' })));
+    const bulb = new THREE.Mesh(bin.add(new THREE.SphereGeometry(0.13, 12, 10)), bin.add(new THREE.MeshBasicMaterial({ color: '#ffe8b0', toneMapped: false })));
     bulb.position.set(KX + lx, 2.9, lz); group.add(bulb);
-    const pl = new THREE.PointLight('#ffd9a0', 0, 12, 1.6); pl.position.set(KX + lx, 2.7, lz); group.add(pl); lights.push(pl);
+    const pl = new THREE.PointLight('#ffd8a0', 0, 13, 1.5);
+    pl.position.set(KX + lx, 2.7, lz);
+    group.add(pl);
+    lights.push(pl);
   }
 
   // People.

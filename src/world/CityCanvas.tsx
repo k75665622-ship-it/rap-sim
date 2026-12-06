@@ -520,7 +520,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
       const here = indoor.on && indoor.id === K.id;
       if (here) { if (K.group.parent !== built.scene) built.scene.add(K.group); }
       else if (K.group.parent) K.group.parent.remove(K.group);
-      for (const l of K.lights) l.intensity = here ? 9 : 0;
+      for (const l of K.lights) l.intensity = here ? 11 : 0;
     }
     // Cut-away: a wall between the camera and the room steps aside.
     for (const K of Object.values(built.interiors)) {

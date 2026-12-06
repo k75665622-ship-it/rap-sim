@@ -225,6 +225,7 @@ export function buildCity(bin: Bin): CityObjects {
   const ground = new THREE.Mesh(geo(new THREE.PlaneGeometry(1700, 1700)), lambert({ map: asphalt }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(450, 0, 450);
+  ground.receiveShadow = true;
   root.add(ground);
 
   // Pavements and the park, merged into two meshes.
@@ -259,8 +260,18 @@ export function buildCity(bin: Bin): CityObjects {
   }
   const paveMat = lambert({ map: pave });
   const grassMat = lambert({ color: themeFor(currentCountry()).grass });
-  for (const list of paveGeos.values()) { root.add(new THREE.Mesh(geo(mergeGeometries(list)), paveMat)); list.forEach((g) => g.dispose()); }
-  for (const list of grassGeos.values()) { root.add(new THREE.Mesh(geo(mergeGeometries(list)), grassMat)); list.forEach((g) => g.dispose()); }
+  for (const list of paveGeos.values()) {
+    const mesh = new THREE.Mesh(geo(mergeGeometries(list)), paveMat);
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    list.forEach((g) => g.dispose());
+  }
+  for (const list of grassGeos.values()) {
+    const mesh = new THREE.Mesh(geo(mergeGeometries(list)), grassMat);
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    list.forEach((g) => g.dispose());
+  }
 
   // Road paint: dashed centre lines and zebra crossings.
   const paintY = 0.012;
@@ -343,11 +354,19 @@ export function buildCity(bin: Bin): CityObjects {
   }
   for (const list of wallGeos.values()) {
     const mesh = new THREE.Mesh(geo(mergeGeometries(list)), wallMat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     root.add(mesh);
     occluders.push(mesh);
     list.forEach((g) => g.dispose());
   }
-  for (const list of roofBits.values()) { root.add(new THREE.Mesh(geo(mergeGeometries(list)), roof)); list.forEach((g) => g.dispose()); }
+  for (const list of roofBits.values()) {
+    const mesh = new THREE.Mesh(geo(mergeGeometries(list)), roof);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    list.forEach((g) => g.dispose());
+  }
 
   // Trees and street lamps.
   const trunks: THREE.Matrix4[] = [];

@@ -41,32 +41,48 @@ function tex(c: HTMLCanvasElement, bin: Bin, repeat = false): THREE.CanvasTextur
 }
 
 function windowsTexture(bin: Bin): THREE.CanvasTexture {
-  const [c, g] = canvas(256, 256);
-  g.fillStyle = '#ececec';
-  g.fillRect(0, 0, 256, 256);
+  // Higher-res facade: clearer frames, deeper ledges, better glass reflections.
+  const [c, g] = canvas(512, 512);
+  g.fillStyle = '#e8e8ea';
+  g.fillRect(0, 0, 512, 512);
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 4; i++) {
     for (let j = 0; j < 4; j++) {
-      const x = i * 64, y = j * 64;
-      // Ledge under each floor.
-      g.fillStyle = '#d6d6d6';
-      g.fillRect(x, y + 56, 64, 8);
-      const lit = rnd() < 0.08;
-      const shade = 40 + Math.floor(rnd() * 40);
-      g.fillStyle = lit ? '#ffe6a8' : `rgb(${shade - 10},${shade + 12},${shade + 40})`;
-      g.fillRect(x + 10, y + 10, 44, 40);
+      const x = i * 128, y = j * 128;
+      // Floor ledge / sill band.
+      g.fillStyle = '#cfcfd4';
+      g.fillRect(x, y + 112, 128, 16);
+      // Slight shadow under the ledge.
+      g.fillStyle = 'rgba(0,0,0,0.08)';
+      g.fillRect(x, y + 108, 128, 4);
+
+      const lit = rnd() < 0.07;
+      const shade = 32 + Math.floor(rnd() * 36);
+      // Outer frame.
+      g.fillStyle = '#b8b8be';
+      g.fillRect(x + 14, y + 14, 100, 90);
+      // Glass pane.
+      g.fillStyle = lit ? '#ffe8b0' : `rgb(${shade - 8},${shade + 10},${shade + 38})`;
+      g.fillRect(x + 20, y + 20, 88, 78);
       // Sky reflection across the glass.
       if (!lit) {
-        const grd = g.createLinearGradient(x + 10, y + 10, x + 54, y + 50);
-        grd.addColorStop(0, 'rgba(255,255,255,0.28)');
-        grd.addColorStop(0.5, 'rgba(255,255,255,0.02)');
-        grd.addColorStop(1, 'rgba(255,255,255,0.12)');
+        const grd = g.createLinearGradient(x + 20, y + 20, x + 108, y + 98);
+        grd.addColorStop(0, 'rgba(255,255,255,0.32)');
+        grd.addColorStop(0.4, 'rgba(255,255,255,0.04)');
+        grd.addColorStop(0.7, 'rgba(180,210,240,0.12)');
+        grd.addColorStop(1, 'rgba(255,255,255,0.18)');
         g.fillStyle = grd;
-        g.fillRect(x + 10, y + 10, 44, 40);
+        g.fillRect(x + 20, y + 20, 88, 78);
       }
-      g.fillStyle = '#9a9a9a';
-      g.fillRect(x + 31, y + 10, 2, 40);
+      // Mullion (vertical divider).
+      g.fillStyle = '#9a9aa2';
+      g.fillRect(x + 62, y + 20, 4, 78);
+      // Horizontal transom on some windows.
+      if (rnd() < 0.45) {
+        g.fillStyle = '#a0a0a8';
+        g.fillRect(x + 20, y + 56, 88, 3);
+      }
     }
   }
   return tex(c, bin, true);
@@ -74,22 +90,28 @@ function windowsTexture(bin: Bin): THREE.CanvasTexture {
 
 /** Same grid as `windowsTexture`, black except the windows lit at night. */
 function windowsNightTexture(bin: Bin): THREE.CanvasTexture {
-  const [c, g] = canvas(256, 256);
+  const [c, g] = canvas(512, 512);
   g.fillStyle = '#000000';
-  g.fillRect(0, 0, 256, 256);
+  g.fillRect(0, 0, 512, 512);
   let seed = 23;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const warm = ['#ffd38a', '#ffe7b8', '#ffc56e', '#fff3d6'];
+  const warm = ['#ffd38a', '#ffe7b8', '#ffc56e', '#fff3d6', '#ffb86a'];
   for (let i = 0; i < 4; i++) {
     for (let j = 0; j < 4; j++) {
       const r = rnd();
-      if (r > 0.42) continue; // most flats have the lights off
-      const x = i * 64, y = j * 64;
-      // A few blue TV glows among the lamps.
-      g.fillStyle = r < 0.06 ? '#8fc4ff' : warm[Math.floor(rnd() * warm.length)];
-      g.fillRect(x + 10, y + 10, 44, 40);
+      if (r > 0.40) continue; // most flats have the lights off
+      const x = i * 128, y = j * 128;
+      // Warm interior or cool TV glow.
+      g.fillStyle = r < 0.07 ? '#8fc4ff' : warm[Math.floor(rnd() * warm.length)];
+      g.fillRect(x + 20, y + 20, 88, 78);
+      // Soft bloom around the lit pane.
+      g.fillStyle = 'rgba(255, 210, 140, 0.18)';
+      g.fillRect(x + 14, y + 14, 100, 90);
       // Curtains half drawn on some.
-      if (rnd() < 0.35) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x + 10, y + 10, 18, 40); }
+      if (rnd() < 0.38) {
+        g.fillStyle = 'rgba(0,0,0,0.55)';
+        g.fillRect(x + 20, y + 20, 36, 78);
+      }
     }
   }
   return tex(c, bin, true);
@@ -120,28 +142,42 @@ function glowTexture(bin: Bin, inner: string, outer: string, core: number): THRE
 }
 
 function pavementTexture(bin: Bin): THREE.CanvasTexture {
-  const [c, g] = canvas(128, 128);
-  g.fillStyle = '#a3a3a6';
-  g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 400; i++) {
-    g.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`;
-    g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  const [c, g] = canvas(256, 256);
+  g.fillStyle = '#a8a8ac';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(0,0,0,${Math.random() * 0.07})`;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 2, 2);
   }
-  g.strokeStyle = 'rgba(0,0,0,0.18)';
+  // Subtle joint lines so slabs read as concrete.
+  g.strokeStyle = 'rgba(0,0,0,0.16)';
   g.lineWidth = 2;
-  g.strokeRect(0, 0, 128, 128);
-  g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 128); g.moveTo(0, 64); g.lineTo(128, 64); g.stroke();
+  g.strokeRect(0, 0, 256, 256);
+  g.beginPath();
+  g.moveTo(128, 0); g.lineTo(128, 256);
+  g.moveTo(0, 128); g.lineTo(256, 128);
+  g.stroke();
   return tex(c, bin, true);
 }
 
 function asphaltTexture(bin: Bin): THREE.CanvasTexture {
-  const [c, g] = canvas(128, 128);
-  g.fillStyle = '#3a3c42';
-  g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 1400; i++) {
+  const [c, g] = canvas(256, 256);
+  g.fillStyle = '#383a40';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 3200; i++) {
     const v = Math.random();
-    g.fillStyle = v > 0.5 ? `rgba(255,255,255,${v * 0.05})` : `rgba(0,0,0,${v * 0.12})`;
-    g.fillRect(Math.random() * 128, Math.random() * 128, 1.5, 1.5);
+    g.fillStyle = v > 0.5 ? `rgba(255,255,255,${v * 0.045})` : `rgba(0,0,0,${v * 0.14})`;
+    const s = 1 + Math.random() * 1.5;
+    g.fillRect(Math.random() * 256, Math.random() * 256, s, s);
+  }
+  // Very faint tyre-wear streaks.
+  g.strokeStyle = 'rgba(255,255,255,0.03)';
+  g.lineWidth = 3;
+  for (let i = 0; i < 6; i++) {
+    g.beginPath();
+    g.moveTo(0, 40 + i * 36);
+    g.lineTo(256, 48 + i * 36);
+    g.stroke();
   }
   return tex(c, bin, true);
 }

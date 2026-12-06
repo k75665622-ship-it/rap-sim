@@ -145,17 +145,25 @@ export function buildVehicle(kind: CarKind, color: string, bin: Bin, hero = fals
   const body = new THREE.Group();
   group.add(body);
 
+  // Hero car gets a richer paint; street traffic stays cheap but still readable.
   const paintMat = hero
-    ? new THREE.MeshStandardMaterial({ color, metalness: 0.3, roughness: 0.4 })
+    ? new THREE.MeshStandardMaterial({ color, metalness: 0.45, roughness: 0.32, envMapIntensity: 0.8 })
     : new THREE.MeshLambertMaterial({ color });
   const mats: Record<string, THREE.Material> = {
     paint: bin.add(paintMat),
-    glass: bin.add(new THREE.MeshLambertMaterial({ color: '#1b2633', emissive: '#0a0f16' })),
-    dark: bin.add(new THREE.MeshLambertMaterial({ color: '#15161a' })),
-    trim: bin.add(new THREE.MeshLambertMaterial({ color: '#9a9ea8' })),
-    white: bin.add(new THREE.MeshLambertMaterial({ color: '#f1f1ee' })),
-    head: bin.add(new THREE.MeshBasicMaterial({ color: '#fff6d8', toneMapped: false })),
-    tail: bin.add(new THREE.MeshBasicMaterial({ color: '#ff2a2a', toneMapped: false })),
+    // Darker, slightly emissive glass reads better against sky and street lights.
+    glass: bin.add(new THREE.MeshLambertMaterial({
+      color: '#0e1620',
+      emissive: '#0c1420',
+      emissiveIntensity: 0.15,
+      // Opaque on purpose: see-through glass would stop parked cars being merged into one mesh and cost frames on phones.
+    })),
+    dark: bin.add(new THREE.MeshLambertMaterial({ color: '#12131a' })),
+    trim: bin.add(new THREE.MeshLambertMaterial({ color: '#a8acb6' })),
+    white: bin.add(new THREE.MeshLambertMaterial({ color: '#f4f4f1' })),
+    // Brighter, cleaner lights so they pop at night and in golden hour.
+    head: bin.add(new THREE.MeshBasicMaterial({ color: '#fff8e0', toneMapped: false })),
+    tail: bin.add(new THREE.MeshBasicMaterial({ color: '#ff3030', toneMapped: false })),
   };
 
   const parts = new Parts();

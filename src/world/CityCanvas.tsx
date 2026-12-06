@@ -51,13 +51,26 @@ export function CityCanvas({ look, onEnter, paused }: { look?: Look; onEnter: (p
   return (
     <Canvas
       // Phones: fewer pixels and no antialiasing — the biggest single saving.
-      dpr={COARSE ? [0.72, 1.12] : [1, 1.65]}
+      dpr={COARSE ? [0.72, 1.12] : [1, 1.75]}
       frameloop={paused ? 'never' : 'always'}
-      gl={{ antialias: !COARSE, powerPreference: 'high-performance' }}
-      camera={{ fov: 62, near: 0.1, far: 300 }}
-      onCreated={({ scene }) => {
+      gl={{
+        antialias: !COARSE,
+        powerPreference: 'high-performance',
+        // Better colour pipeline — makes golden hour and night feel richer.
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.1,
+        outputColorSpace: THREE.SRGBColorSpace,
+      }}
+      shadows={!COARSE} // real sun shadows on desktop / powerful devices only
+      camera={{ fov: 60, near: 0.15, far: 320 }}
+      onCreated={({ scene, gl }) => {
         scene.background = new THREE.Color(SKY);
-        scene.fog = new THREE.Fog(SKY, 70, 240);
+        scene.fog = new THREE.Fog(SKY, 62, 230);
+        // Soft PCF shadows look much better than hard ones and cost little extra.
+        if (gl.shadowMap) {
+          gl.shadowMap.enabled = !COARSE;
+          gl.shadowMap.type = THREE.PCFSoftShadowMap;
+        }
       }}
     >
       <World look={look} onEnter={onEnter} />
@@ -83,6 +96,22 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     const city = buildCity(bin);
     const player = buildPlayer(lookRef.current, bin);
     const car = buildCar('#ffb800', bin, 'sedan');
+    // Real shadows on the hero (player + car). Blob shadows stay as soft contact
+    // fill and for low-quality / mobile where we skip the shadow map.
+    if (!COARSE) {
+      player.group.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+      car.group.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+    }
     const land = buildLand(bin);
     const traffic = buildTraffic(bin);
     const transport = buildTransport(bin);
@@ -107,6 +136,22 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     // Lights. Made here rather than in JSX so the day/night loop can drive them.
     const hemi = new THREE.HemisphereLight('#e4f0ff', '#6b6050', 1.25);
     const sun = new THREE.DirectionalLight('#fff2dc', 1.9);
+    // Real sun shadows (desktop / high quality only). Map size and bias tuned
+    // for a city of this scale — soft enough to look good, cheap enough to run.
+    if (!COARSE) {
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.bias = -0.00018;
+      sun.shadow.normalBias = 0.035;
+      const sc = sun.shadow.camera as THREE.OrthographicCamera;
+      sc.near = 10;
+      sc.far = 220;
+      sc.left = -90;
+      sc.right = 90;
+      sc.top = 90;
+      sc.bottom = -90;
+      sc.updateProjectionMatrix();
+    }
     // Headlights on your car, faded in after dark. Always present, so turning
     // them on doesn't make every material recompile mid-drive.
     const beam = new THREE.SpotLight('#fff1d0', 0, 55, 0.55, 0.55, 1);
@@ -133,7 +178,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     const interiors: Record<string, Interior> = { kitchen: buildKitchen(bin), studio: buildStudio(bin), label: buildLabel(bin), crib: buildCrib(bin), radio: buildRadio(bin), stage: buildStage(bin), bank: buildBank(bin), gym: buildGym(bin), drip: buildDrip(bin), apts: buildApts(bin), flat: buildFlat(bin), airport: buildAirport(bin), stadium: buildStadium(bin), arena: buildArena(bin), lots: buildLot(bin), mall: buildMall(bin) };
     if (indoor.on) { live.p.x = indoor.exitAt.x; live.p.z = indoor.exitAt.z; live.p.rot = indoor.exitAt.rot; indoor.on = false; hudStore.set({ inside: null }); }
     const scene = new THREE.Group();
-    scene.add(gpsGroup, city.root, land.group, player.group, car.group, pShadow, cShadow, sky.group, hemi, sun, fill, crowd.group, transport.group, traffic.group);
+    scene.add(gpsGroup, city.root, land.group, player.group, car.group, pShadow, cShadow, sky.group, hemi, sun, sun.target, fill, crowd.group, transport.group, traffic.group);
     const bizDoors = cityLayout().buildings.filter((b) => b.biz && b.door).map((b) => ({ biz: b.biz!, x: b.door!.x + b.door!.nx * 1.6, z: b.door!.z + b.door!.nz * 1.6 }));
     // The street never moves, so stop re-composing its static matrices every frame
     // (only the spinning door gems and rings need it).
@@ -633,13 +678,30 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     // Inside a building there is no sky: below the room's floor you see the dark, not a pale blue band.
     const backdrop = indoor.on ? INDOOR_VOID : day.sky;
     if (scene.background instanceof THREE.Color) scene.background.copy(backdrop);
-    if (scene.fog instanceof THREE.Fog) { scene.fog.color.copy(backdrop); scene.fog.near = indoor.on ? 30 : day.fogNear; scene.fog.far = indoor.on ? 110 : day.fogFar; }
+    if (scene.fog instanceof THREE.Fog) {
+      scene.fog.color.copy(backdrop);
+      scene.fog.near = indoor.on ? 28 : day.fogNear;
+      scene.fog.far = indoor.on ? 105 : day.fogFar;
+    }
+    // Drive the renderer exposure so golden hour and night stay balanced.
+    if (state.gl.toneMappingExposure !== undefined) {
+      state.gl.toneMappingExposure = indoor.on ? 0.95 : day.exposure;
+    }
     hemi.color.copy(day.hemiSky);
     hemi.groundColor.copy(day.hemiGround);
     hemi.intensity = day.hemiIntensity;
     sun.color.copy(day.sunColor);
-    sun.intensity = day.sunIntensity;
-    sun.position.copy(day.lightDir).multiplyScalar(100);
+    sun.intensity = day.sunIntensity * (indoor.on ? 0.15 : 1);
+    // Keep the shadow camera centred on the player so the map covers what you see.
+    const focusX = live.mode === 'car' ? live.car.x : live.p.x;
+    const focusZ = live.mode === 'car' ? live.car.z : live.p.z;
+    sun.position.set(
+      focusX + day.lightDir.x * 110,
+      day.lightDir.y * 110,
+      focusZ + day.lightDir.z * 110,
+    );
+    sun.target.position.set(focusX, 0, focusZ);
+    sun.target.updateMatrixWorld();
     // Far parked cars, and the shadows under them, aren't drawn.
     if (((t * 4) | 0) !== tmp.carTick) {
       tmp.carTick = (t * 4) | 0;
@@ -649,19 +711,22 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
       for (const c of city.shops) c.visible = Math.hypot(c.position.x - px, c.position.z - pz) < 95;
     }
     for (const g of city.glow) g.mat.emissiveIntensity = g.day + (g.night - g.day) * day.night;
-    city.pools.opacity = day.night * 0.8;
+    city.pools.opacity = day.night * 0.85;
     city.pools.visible = day.night > 0.03;
     // Headlights come on when you're behind the wheel after dark.
-    beam.intensity = live.mode === 'car' ? day.night * 45 : 0;
-    sky.stars.opacity = Math.max(0, day.night - 0.35) * 1.4;
+    beam.intensity = live.mode === 'car' ? day.night * 48 : 0;
+    // Soft fill so you and nearby people aren't pure silhouette at night.
+    built.fill.intensity = day.night * 1.8;
+    built.fill.position.set(focusX, 3.2, focusZ);
+    sky.stars.opacity = Math.max(0, day.night - 0.32) * 1.55;
     sky.group.position.copy(camera.position);
     // Sun and moon sit on the light's side of the sky.
     sky.sun.visible = day.sunUp;
-    sky.moon.visible = !day.sunUp || day.night > 0.6;
+    sky.moon.visible = !day.sunUp || day.night > 0.55;
     const ang = ((tmp.minute / 60 - 6) / 12) * Math.PI;
-    sky.sun.position.set(Math.cos(ang), Math.sin(ang), 0.35).normalize().multiplyScalar(280);
-    sky.moon.position.set(-Math.cos(ang), Math.max(0.12, -Math.sin(ang)), -0.35).normalize().multiplyScalar(280);
-    (sky.sun.material as THREE.SpriteMaterial).opacity = Math.min(1, Math.max(0, Math.sin(ang) + 0.15) * 3);
+    sky.sun.position.set(Math.cos(ang), Math.sin(ang), 0.32).normalize().multiplyScalar(280);
+    sky.moon.position.set(-Math.cos(ang), Math.max(0.12, -Math.sin(ang)), -0.32).normalize().multiplyScalar(280);
+    (sky.sun.material as THREE.SpriteMaterial).opacity = Math.min(1, Math.max(0, Math.sin(ang) + 0.18) * 2.8);
 
     // ── camera ──────────────────────────────────────────────────────────
     // ── GPS: the line to where the story wants you ──────────────────────

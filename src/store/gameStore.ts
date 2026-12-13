@@ -427,7 +427,7 @@ import { newMarket, stepMarket, holdingValue, STOCK_FEE, COIN_FEE, type MarketSt
 import { VENTURE_BY_TYPE, newVenture, ventureMonth, ventureValue, dropCost, resolveDrop, resolveSpecial, type Venture, type VentureCtx, type VentureType, type PricePoint, type DropPlan } from '../sim/ventures';
 import { LAND_TIERS, NPC_OWNERS, plotKey, plotPrice, roll, snapChance, takenBy, type LandZone } from '../sim/land';
 import { cityLayout, worldKey as currentCountry } from '../world/layout';
-import { zoneOf, buildOf, buildCostFor, projectValue, monthlyRent, buildMonth, type Zone, type BuildType } from '../sim/realestate';
+import { zoneOf, buildOf, buildCostFor, projectValue, monthlyRent, buildMonth, builderOf, type Zone, type BuildType, type Builder } from '../sim/realestate';
 import { creditScore, personalOffer, mortgageOffer, paymentFor, LENDERS } from '../sim/bank';
 import { homeDef, newHome, rentFor, livingFor, priceFor, moveInCost, movingFee, renewalMonths, upkeepFor, resaleFor, ownedValue, rentIncome, marketRent, askRent, occupancy, tenantOf, hash as homeHash, costIndex, type HomeState, type HomeTier } from '../sim/home';
 import { GENRE_BY_ID } from '../data/genres';
@@ -3563,7 +3563,7 @@ interface GameActions {
   buyWorldPlot: (ids: string[], landZone: LandZone, how?: 'diy' | 'lawyer') => FeatureActionResult;
   /** Raise your bid on a plot that is up for auction. */
   bidOnPlot: (plotId: string) => FeatureActionResult;
-  startBuild: (projectId: string, build: BuildType) => FeatureActionResult;
+  startBuild: (projectId: string, build: BuildType, builder?: Builder) => FeatureActionResult;
   payOverrun: (projectId: string) => FeatureActionResult;
   setRenting: (projectId: string, on: boolean) => FeatureActionResult;
   sellProject: (projectId: string) => FeatureActionResult;
@@ -19048,14 +19048,15 @@ export const useGameStore = create<GameState & GameActions>()(
       return result;
     },
 
-    startBuild: (projectId, build) => {
+    startBuild: (projectId, build, builder = 'standard') => {
       let result: FeatureActionResult = { ok: false, message: 'Could not start.' };
       set((state) => {
         const p = state.player;
         const d = (state.devProjects ?? []).find((x) => x.id === projectId);
         if (!p || !d || d.stage !== 'land') return;
         const b = buildOf(build);
-        const cost = Math.round(buildCostFor(d.zone, build) * (1 - dealDiscount(state)));
+        const bd = builderOf(builder);
+        const cost = Math.round(buildCostFor(d.zone, build) * bd.cost * (1 - dealDiscount(state)));
         if (p.career.money < cost) { result.message = `Building that costs $${cost.toLocaleString()}.`; return; }
         if (!spendEnergy(state, 5, { admin: true })) { result.message = energyShortfallMessage(5, p.energy); return; }
         p.career.money -= cost;
@@ -19065,8 +19066,10 @@ export const useGameStore = create<GameState & GameActions>()(
         d.buildCost = cost;
         d.spent += cost;
         d.startSerial = serial;
-        d.doneSerial = serial + b.days;
-        d.log = [`Broke ground on ${b.name.toLowerCase()}. About ${Math.round(b.days / 30)} months.`, ...d.log];
+        d.doneSerial = serial + Math.round(b.days * bd.time);
+        d.builder = builder;
+        d.quality = Math.max(20, Math.min(100, d.quality + bd.quality));
+        d.log = [`${bd.name} broke ground on ${b.name.toLowerCase()}. About ${Math.round(b.days / 30)} months.`, ...d.log];
         result = { ok: true, message: `${b.emoji} Construction started — about ${Math.round(b.days / 30)} months if nothing goes wrong.` };
       });
       return result;

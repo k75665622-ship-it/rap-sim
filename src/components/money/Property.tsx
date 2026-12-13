@@ -4,7 +4,7 @@
 
 import { useState } from 'react';
 import { useGameStore, dealDiscountOf } from '../../store/gameStore';
-import { ZONES, BUILDS, buildCostFor, projectValue, monthlyRent, zoneOf, buildOf, type DevProject } from '../../sim/realestate';
+import { ZONES, BUILDS, BUILDERS, builderOf, type Builder, buildCostFor, projectValue, monthlyRent, zoneOf, buildOf, type DevProject } from '../../sim/realestate';
 import { changeOver } from '../../sim/markets';
 import { dateToSerial } from '../../sim/gameClock';
 import { Button } from '../ui/kit';
@@ -118,6 +118,7 @@ function ProjectCard({ p, index, serial, onMsg }: { p: DevProject; index: number
   const setRenting = useGameStore((s) => s.setRenting);
   const sellProject = useGameStore((s) => s.sellProject);
   const [confirm, setConfirm] = useState(false);
+  const [builder, setBuilder] = useState<Builder>('standard');
   const z = zoneOf(p.zone);
   const b = p.build ? buildOf(p.build) : null;
   const value = projectValue(p, index, serial);
@@ -155,13 +156,21 @@ function ProjectCard({ p, index, serial, onMsg }: { p: DevProject; index: number
       {p.stage === 'land' && (
         <div className="space-y-2">
           <Label>Build on it</Label>
+          <div className="flex gap-1.5">
+            {BUILDERS.map((x) => (
+              <button key={x.id} onClick={() => setBuilder(x.id)} className={`flex-1 rounded-[10px] border px-2 py-1.5 text-left ${builder === x.id ? 'border-amber bg-amber/10' : 'border-line'}`}>
+                <div className="text-[12px] font-semibold text-ink">{x.emoji} {x.name}</div>
+                <div className="text-[10px] text-ink3 leading-snug">{x.blurb}</div>
+              </button>
+            ))}
+          </div>
           {BUILDS.map((bd) => {
-            const cost = Math.round(buildCostFor(p.zone, bd.id) * (1 - off));
+            const cost = Math.round(buildCostFor(p.zone, bd.id) * builderOf(builder).cost * (1 - off));
             return (
               <div key={bd.id} className="flex items-center gap-3 rounded-[12px] border border-line p-3">
                 <span className="text-[22px]">{bd.emoji}</span>
                 <div className="min-w-0 flex-1"><div className="text-[13px] font-semibold text-ink">{bd.name}</div><div className="text-[11px] text-ink3 leading-snug">{bd.blurb} About {Math.round(bd.days / 30)} months.</div></div>
-                <Button size="sm" disabled={money < cost} onClick={() => onMsg(startBuild(p.id, bd.id))}>{usd(cost)}</Button>
+                <Button size="sm" disabled={money < cost} onClick={() => onMsg(startBuild(p.id, bd.id, builder))}>{usd(cost)}</Button>
               </div>
             );
           })}

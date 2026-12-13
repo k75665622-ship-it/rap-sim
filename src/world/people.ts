@@ -19,12 +19,13 @@ import { isRealId } from '../sim/realPeople';
 import { portraitFor } from '../components/avatar/usePortrait';
 import { SKIN, lookFor, type Look } from '../sim/look';
 import { dateToSerial } from '../sim/gameClock';
-import { cityLayout, PLACES, ROAD_CENTRES, ROAD_HALF, SIDEWALK, WORLD } from './layout';
+import { cityLayout, currentCountry, PLACES, ROAD_CENTRES, ROAD_HALF, SIDEWALK, WORLD } from './layout';
 import { pedestrianCanCross, type SignalAxis } from './signals';
 import { setPedestrianHazards, type PedestrianHazard } from './pedestrianTraffic';
 import type { NPC } from '../types/game';
 import { hairKindFor, styleOf, type HairKind, type Style } from './characters';
 import { archetypeLook, STREET_MIX } from './archetypes';
+import { outfitFor } from './regional';
 
 const LANE = ROAD_HALF + SIDEWALK / 2;   // 7.5 m from a road's centre
 const LANE_END = WORLD.x1 - 2;
@@ -263,8 +264,8 @@ const LOCALS = STREET_MIX.length;
 export function cast(): Resident[] {
   const s = useGameStore.getState();
   const key = s.player?.id ?? 'none';
-  if (castFor === key && residents.length) return residents;
-  castFor = key;
+  if (castFor === key + '|' + currentCountry() && residents.length) return residents;
+  castFor = key + '|' + currentCountry();
   const N = network();
   const city = s.player?.city;
   const country = s.player?.country;
@@ -291,7 +292,9 @@ export function cast(): Resident[] {
   for (let i = 0; i < LOCALS; i++) {
     const id = `local-${i}`;
     const arch = STREET_MIX[i];
-    const al = archetypeLook(arch, h32(`sk|${key}|${i}`));
+    const sd = h32(`sk|${key}|${i}`);
+    // Ordinary pedestrians dress and look like where they live; uniforms stay the same everywhere.
+    const al = outfitFor(currentCountry(), arch, archetypeLook(arch, sd), sd);
     const name = LOCAL_NAMES[h32(`ln|${key}|${i}`) % LOCAL_NAMES.length];
     const r = make(id, name, 'local', lookFor(`${key}|${id}`, al.style.femme ? 'female' : 'male'), true);
     r.colors = al.colors; r.style = al.style; r.hair = al.hair; r.scale = 0.9 * al.scale; r.speed = al.speed;

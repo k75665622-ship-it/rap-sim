@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { themeFor } from './theme';
+import { roofStyleFor, roofGeometry } from './regional';
 import { bayLines } from './address';
 import { cityLayout, currentCountry, KERB_H, ROAD_CENTRES, ROAD_HALF, SIDEWALK, WORLD, type Building } from './layout';
 import type { Look } from '../sim/look';
@@ -356,6 +357,9 @@ export function buildCity(bin: Bin): CityObjects {
   glow.push({ mat: wallMat, day: 0, night: 0.8 });
   let bi = 0;
   const roofBits = new Map<string, THREE.BufferGeometry[]>();
+  // Pitched roofs of the country you are in: each carries its own colour in its vertices.
+  const pitchBits = new Map<string, THREE.BufferGeometry[]>();
+  const roofStyle = roofStyleFor(currentCountry());
   // Walls are merged per colour, so the whole skyline is a dozen draw calls.
   const wallGeos = new Map<string, THREE.BufferGeometry[]>();
   const flatten = (g: THREE.BufferGeometry) => { const n = g.toNonIndexed(); g.dispose(); return n; };
@@ -374,11 +378,23 @@ export function buildCity(bin: Bin): CityObjects {
     if (!wallGeos.has(wk)) wallGeos.set(wk, []);
     wallGeos.get(wk)!.push(walls);
     into(roofBits, ck, top);
+    // Homes and ordinary low buildings get the roof their country builds; towers and landmarks stay flat.
+    const lowEnough = b.height <= 11 && !b.biz && (b.homeType || !b.place);
+    const pitched = lowEnough && roofStyle.kind !== 'flat' && ((bi * 2654435761) >>> 0) % 100 < roofStyle.share * 100;
+    if (pitched) {
+      const kind = roofStyle.kind as 'gable' | 'hip' | 'sheet';
+      const colour = roofStyle.colors[((bi * 40503) >>> 0) % roofStyle.colors.length];
+      const chimney = roofStyle.chimney && bi % 3 === 0;
+      if (!pitchBits.has(ck)) pitchBits.set(ck, []);
+      pitchBits.get(ck)!.push(roofGeometry(kind, w, d, KERB_H + b.height, cx, cz, roofStyle.pitch, colour, chimney));
+    }
     // Parapet round the roof edge.
+    if (!pitched) {
     const lip = new THREE.BoxGeometry(w + 0.3, 0.6, d + 0.3);
     lip.translate(cx, KERB_H + b.height + 0.3, cz);
     into(roofBits, ck, flatten(lip));
-    for (const t of b.rooftop) {
+    }
+    for (const t of pitched ? [] : b.rooftop) {
       const g = new THREE.BoxGeometry(t.maxX - t.minX, t.h, t.maxZ - t.minZ);
       g.translate((t.minX + t.maxX) / 2, KERB_H + b.height + t.h / 2, (t.minZ + t.maxZ) / 2);
       into(roofBits, ck, flatten(g));
@@ -398,6 +414,14 @@ export function buildCity(bin: Bin): CityObjects {
   }
   for (const list of roofBits.values()) {
     const mesh = new THREE.Mesh(geo(mergeGeometries(list)), roof);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    list.forEach((g) => g.dispose());
+  }
+  const pitchMat = lambert({ vertexColors: true });
+  for (const list of pitchBits.values()) {
+    const mesh = new THREE.Mesh(geo(mergeGeometries(list)), pitchMat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     root.add(mesh);

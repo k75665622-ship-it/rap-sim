@@ -89,7 +89,7 @@ export function buildLand(bin: Bin) {
           const f = Math.max(0.12, Math.min(1, (serial - pr.startSerial) / Math.max(1, pr.doneSerial - pr.startSerial)));
           h = 1 + f * 9; color = '#d9a441'; foot = 0.42 + f * 0.13; // scaffolding yellow, growing
         } else if (pr.stage === 'done' && pr.build) {
-          h = { apartments: 12, villas: 7, plaza: 6, hotel: 20 }[pr.build]; color = { apartments: '#e6cfa3', villas: '#f3ece0', plaza: '#b9c7d6', hotel: '#c9a7d6' }[pr.build]; foot = pr.build === 'villas' ? 0.5 : 0.62;
+          h = { bungalow: 3.4, family: 6.2, mansion: 8, apartments: 12, villas: 7, plaza: 6, hotel: 20 }[pr.build]; color = { bungalow: '#eadfc8', family: '#e9d6c0', mansion: '#f4efe6', apartments: '#e6cfa3', villas: '#f3ece0', plaza: '#b9c7d6', hotel: '#c9a7d6' }[pr.build]; foot = pr.build === 'villas' || pr.build === 'mansion' ? 0.5 : pr.build === 'bungalow' ? 0.36 : pr.build === 'family' ? 0.42 : 0.62;
         }
       }
       if (h > 0) {

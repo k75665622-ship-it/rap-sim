@@ -8,7 +8,8 @@
 // Pure: no store.
 
 export type Zone = 'outskirts' | 'suburbs' | 'downtown' | 'beachfront';
-export type BuildType = 'apartments' | 'villas' | 'plaza' | 'hotel';
+export type BuildType = 'bungalow' | 'family' | 'mansion' | 'apartments' | 'villas' | 'plaza' | 'hotel';
+export type Builder = 'budget' | 'standard' | 'premium';
 
 export const ZONES: { id: Zone; name: string; emoji: string; land: number; mult: number; blurb: string }[] = [
   { id: 'outskirts', name: 'City outskirts', emoji: '🌾', land: 35_000, mult: 0.65, blurb: 'Cheap land where the city is heading. Slow to rent, cheap to build.' },
@@ -17,7 +18,10 @@ export const ZONES: { id: Zone; name: string; emoji: string; land: number; mult:
   { id: 'beachfront', name: 'Beachfront', emoji: '🏖️', land: 850_000, mult: 2.4, blurb: 'Prestige land. Luxury buyers and tourists — when the market is up.' },
 ];
 
-export const BUILDS: { id: BuildType; name: string; emoji: string; cost: number; days: number; rent: number; resale: number; blurb: string }[] = [
+export const BUILDS: { id: BuildType; home?: boolean; name: string; emoji: string; cost: number; days: number; rent: number; resale: number; blurb: string }[] = [
+  { id: 'bungalow', home: true, name: 'Bungalow plan', emoji: '🏠', cost: 90_000, days: 90, rent: 0.004, resale: 1.1, blurb: 'Three bedrooms, one floor, small yard. Your first proper home.' },
+  { id: 'family', home: true, name: 'Family house plan', emoji: '🏡', cost: 220_000, days: 150, rent: 0.0045, resale: 1.14, blurb: 'Two floors, five bedrooms, garage and a garden.' },
+  { id: 'mansion', home: true, name: 'Mansion plan', emoji: '🏛️', cost: 650_000, days: 240, rent: 0.005, resale: 1.2, blurb: 'Pool, studio wing, cinema room. The one people photograph.' },
   { id: 'apartments', name: 'Rental apartments', emoji: '🏢', cost: 160_000, days: 120, rent: 0.0072, resale: 1.16, blurb: 'Twelve units. Steady rent, easy to sell.' },
   { id: 'villas', name: 'Luxury villas', emoji: '🏰', cost: 420_000, days: 180, rent: 0.0055, resale: 1.24, blurb: 'Gated, pools, the works. Sells big in a good market.' },
   { id: 'plaza', name: 'Shopping plaza', emoji: '🛍️', cost: 900_000, days: 240, rent: 0.0085, resale: 1.18, blurb: 'Shops pay rent every month. Vacancies hurt.' },
@@ -38,6 +42,7 @@ export interface DevProject {
   /** Index when the land was bought, to value against. */
   indexAtBuy: number;
   quality: number;
+  builder?: Builder;
   renting: boolean;
   /** Unpaid extra cost the build is waiting on. */
   owed: number;
@@ -51,6 +56,12 @@ export interface DevProject {
   estate?: boolean;
 }
 
+export const BUILDERS: { id: Builder; name: string; emoji: string; cost: number; time: number; quality: number; risk: number; blurb: string }[] = [
+  { id: 'budget', name: 'Cousin\'s crew', emoji: '🧱', cost: 0.75, time: 1.15, quality: -12, risk: 1.5, blurb: 'Cheapest and slower. More things go wrong.' },
+  { id: 'standard', name: 'Licensed contractor', emoji: '👷', cost: 1, time: 1, quality: 0, risk: 1, blurb: 'Fair price, fair finish.' },
+  { id: 'premium', name: 'Top architect firm', emoji: '📐', cost: 1.4, time: 0.9, quality: 12, risk: 0.6, blurb: 'Costs more. Fewer surprises, better finish.' },
+];
+export const builderOf = (b?: Builder) => BUILDERS.find((x) => x.id === (b ?? 'standard'))!;
 const zoneOf = (z: Zone) => ZONES.find((x) => x.id === z)!;
 const buildOf = (b: BuildType) => BUILDS.find((x) => x.id === b)!;
 export { zoneOf, buildOf };
@@ -81,7 +92,10 @@ export function monthlyRent(p: DevProject, index: number): number {
 /** A month on site: things go wrong, sometimes right. */
 export function buildMonth(p: DevProject, ctx: { lawyer: boolean; assistant: boolean }, r: () => number): string | null {
   if (p.stage !== 'building') return null;
-  const roll = r();
+  const k = builderOf(p.builder).risk;
+  const raw = r();
+  // Bad outcomes (low rolls) scale with builder risk; good ones stay put.
+  const roll = raw > 0.92 ? raw : Math.min(0.92, raw * k);
   if (roll < 0.1) { const d = 15 + Math.floor(r() * 25); p.doneSerial = (p.doneSerial ?? 0) + d; return `Rain and material shortages — ${d} days of delay.`; }
   if (roll < 0.17) { const extra = Math.round(p.buildCost * (0.08 + r() * 0.15)); p.owed += extra; return `Cost overrun: the contractor needs $${extra.toLocaleString()} more before work continues.`; }
   if (roll < 0.21) { const fee = Math.round(p.buildCost * 0.03); p.owed += ctx.assistant ? Math.round(fee * 0.5) : fee; return `A permit problem. $${(ctx.assistant ? Math.round(fee * 0.5) : fee).toLocaleString()} in fees to sort it out.`; }

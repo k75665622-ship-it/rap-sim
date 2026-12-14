@@ -691,15 +691,19 @@ export const buildMall = (bin: Bin) => buildRoom(bin, {
   lights: [[-4, 0, '#fff1d0'], [4, 0, '#fff1d0']],
 });
 
-// ─── the house you built ───────────────────────────────────────────────────
-export const HOME_X = 3800;
-export const buildHome = (bin: Bin) => buildRoom(bin, {
-  id: 'myhome', name: 'Your home', x0: HOME_X, placeId: '', W: 5, D: 4, wall: '#efe8da', floor: '#a9834f', sign: 'HOME', signColor: '#ffc21a',
-  boxes: [],
-  npcs: [], visitors: [],
-  spots: [
-    { id: 'decor', x: -3.2, z: 3.0, label: '🛋️ Decorate', reach: 1.3, kind: 'act', act: 'decorate' },
-    { id: 'rest', x: 3.2, z: 3.0, label: 'Rest · home life', reach: 1.3, kind: 'act', act: 'screen:lifestyle' },
-  ],
-  lights: [[-2.5, -1.5, '#ffe3b0'], [2.5, 1.5, '#fff1d0']],
-});
+// ─── the house you built: one interior per floor plan ──────────────────────
+import { FLOORPLANS } from '../sim/realestate';
+export const HOME_X: Record<string, number> = { bungalow: 3800, family: 3900, mansion: 4000 };
+export const buildHome = (bin: Bin, kind: 'bungalow' | 'family' | 'mansion') => {
+  const pl = FLOORPLANS[kind];
+  return buildRoom(bin, {
+    id: `myhome_${kind}`, name: 'Your home', x0: HOME_X[kind], placeId: '', W: pl.W, D: pl.D, wall: '#efe8da', floor: '#a9834f', sign: 'HOME', signColor: '#ffc21a',
+    boxes: pl.walls.map(([x0, x1, z0, z1]) => [x0, x1, z0, z1, 1.3, '#efe8da'] as [number, number, number, number, number, string]),
+    npcs: [], visitors: [],
+    spots: [
+      { id: 'decor', x: -2.2, z: pl.D - 1.0, label: '🛋️ Decorate', reach: 1.1, kind: 'act', act: 'decorate' },
+      { id: 'rest', x: 2.2, z: pl.D - 1.0, label: 'Rest · home life', reach: 1.1, kind: 'act', act: 'screen:lifestyle' },
+    ],
+    lights: [[-pl.W / 2, -pl.D / 3, '#ffe3b0'], [pl.W / 2, pl.D / 3, '#fff1d0']],
+  });
+};

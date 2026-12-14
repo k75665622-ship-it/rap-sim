@@ -4,11 +4,10 @@ import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { loadFurniture as loadModel, fittedFurniture } from '../../world/furniture';
 import { useGameStore } from '../../store/gameStore';
-import { FURNITURE, furnitureOf, type DevProject } from '../../sim/realestate';
+import { FURNITURE, furnitureOf, planOf, type DevProject } from '../../sim/realestate';
 import { Button } from '../ui/kit';
 import { usd } from './shared';
 
-const ROOM_W = 10, ROOM_D = 8;
 function Piece({ id, x, z, rot, selected, onPick }: { id: string; x: number; z: number; rot: number; selected: boolean; onPick: () => void }) {
   const [obj, setObj] = useState<THREE.Object3D | null>(null);
   useEffect(() => { let on = true; loadModel(id).then((o) => { if (on) setObj(o); }).catch(() => {}); return () => { on = false; }; }, [id]);
@@ -23,6 +22,8 @@ function Piece({ id, x, z, rot, selected, onPick }: { id: string; x: number; z: 
 }
 
 export function Decorator({ project, onClose }: { project: DevProject; onClose: () => void }) {
+  const plan = planOf(project.build);
+  const ROOM_W = plan.W * 2, ROOM_D = plan.D * 2;
   const money = useGameStore((s) => s.player?.career.money ?? 0);
   const live = useGameStore((s) => (s.devProjects ?? []).find((d) => d.id === project.id)) ?? project;
   const place = useGameStore((s) => s.placeFurniture);
@@ -53,7 +54,7 @@ export function Decorator({ project, onClose }: { project: DevProject; onClose: 
         <Button size="sm" variant="ghost" onClick={onClose}>Done</Button>
       </div>
       <div className="relative flex-1 min-h-0">
-        <Canvas camera={{ position: [0, 11, 8], fov: 45 }} gl={{ antialias: true }} onPointerMissed={() => setSel(null)}>
+        <Canvas camera={{ position: [0, ROOM_W * 1.1, ROOM_D * 1.0], fov: 45 }} gl={{ antialias: true }} onPointerMissed={() => setSel(null)}>
           <color attach="background" args={['#1b1d24']} />
           <hemisphereLight args={['#ffffff', '#6b6f7a', 1.5]} />
           <directionalLight position={[-4, 10, 6]} intensity={1.8} />
@@ -62,6 +63,9 @@ export function Decorator({ project, onClose }: { project: DevProject; onClose: 
           </mesh>
           {[[0, -ROOM_D / 2, ROOM_W, 0.2], [0, ROOM_D / 2, ROOM_W, 0.2], [-ROOM_W / 2, 0, 0.2, ROOM_D], [ROOM_W / 2, 0, 0.2, ROOM_D]].map(([x, z, w, d], i) => (
             <mesh key={i} position={[x, 0.3, z]}><boxGeometry args={[w, 0.6, d]} /><meshLambertMaterial color="#e9e2d4" /></mesh>
+          ))}
+          {plan.walls.map(([x0, x1, z0, z1], i) => (
+            <mesh key={'w' + i} position={[(x0 + x1) / 2, 0.3, (z0 + z1) / 2]}><boxGeometry args={[x1 - x0, 0.6, z1 - z0]} /><meshLambertMaterial color="#e9e2d4" /></mesh>
           ))}
           <Suspense fallback={null}>
             {items.map((it, i) => <Piece key={i + it.id} id={it.id} x={it.x} z={it.z} rot={it.rot} selected={sel === i} onPick={() => setSel(i)} />)}

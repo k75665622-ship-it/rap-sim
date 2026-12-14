@@ -8,6 +8,7 @@ import { ZONES, BUILDS, BUILDERS, builderOf, type Builder, buildCostFor, project
 import { changeOver } from '../../sim/markets';
 import { dateToSerial } from '../../sim/gameClock';
 import { Button } from '../ui/kit';
+import { Decorator } from './Decorator';
 import { Card, Chart, Delta, Flash, Label, usd } from './shared';
 
 type Msg = { ok: boolean; message: string } | null;
@@ -119,6 +120,7 @@ function ProjectCard({ p, index, serial, onMsg }: { p: DevProject; index: number
   const sellProject = useGameStore((s) => s.sellProject);
   const [confirm, setConfirm] = useState(false);
   const [builder, setBuilder] = useState<Builder>('standard');
+  const [decorating, setDecorating] = useState(false);
   const z = zoneOf(p.zone);
   const b = p.build ? buildOf(p.build) : null;
   const value = projectValue(p, index, serial);
@@ -183,6 +185,11 @@ function ProjectCard({ p, index, serial, onMsg }: { p: DevProject; index: number
           <Button size="sm" variant="secondary" onClick={() => onMsg(setRenting(p.id, !p.renting))}>{p.renting ? 'Empty it' : 'Rent it out'}</Button>
         </div>
       )}
+
+      {p.stage === 'done' && b?.home && (
+        <Button size="sm" onClick={() => setDecorating(true)}>🛋️ Decorate{(p.furniture?.length ?? 0) > 0 ? ` · ${p.furniture!.length} items` : ''}</Button>
+      )}
+      {decorating && <Decorator project={p} onClose={() => setDecorating(false)} />}
 
       {p.log.length > 0 && <div className="space-y-0.5">{p.log.slice(0, 3).map((l, i) => <div key={i} className="text-[11px] text-ink3 leading-snug">• {l}</div>)}</div>}
 

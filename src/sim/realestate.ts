@@ -28,6 +28,21 @@ export const BUILDS: { id: BuildType; home?: boolean; name: string; emoji: strin
   { id: 'hotel', name: 'Boutique hotel', emoji: '🏨', cost: 2_400_000, days: 300, rent: 0.0095, resale: 1.28, blurb: 'Tourists and the concert crowd. The biggest swing on this list.' },
 ];
 
+export interface Placed { id: string; x: number; z: number; rot: number }
+export interface FurnitureDef { id: string; name: string; cat: 'Living' | 'Bedroom' | 'Kitchen' | 'Bath' | 'Office' | 'Decor'; price: number; /** footprint in metres (w along x, d along z) at rot 0 */ w: number; d: number }
+const F = (id: string, name: string, cat: FurnitureDef['cat'], price: number, w = 1, d = 1): FurnitureDef => ({ id, name, cat, price, w, d });
+export const FURNITURE: FurnitureDef[] = [
+  F('loungeSofa', 'Sofa', 'Living', 900, 2.2, 1), F('loungeSofaLong', 'Long sofa', 'Living', 1400, 3.2, 1), F('loungeSofaCorner', 'Corner sofa', 'Living', 1800, 2.2, 2.2), F('loungeChair', 'Armchair', 'Living', 450, 1, 1),
+  F('loungeDesignSofa', 'Designer sofa', 'Living', 2600, 2.4, 1), F('tableCoffee', 'Coffee table', 'Living', 220, 1.2, 0.8), F('cabinetTelevision', 'TV cabinet', 'Living', 380, 1.6, 0.6), F('televisionModern', 'Flat TV', 'Living', 650, 1.2, 0.3),
+  F('speaker', 'Speaker', 'Living', 300, 0.5, 0.5), F('bookcaseOpen', 'Bookcase', 'Living', 340, 1, 0.5), F('rugRectangle', 'Rug', 'Decor', 150, 2.5, 1.7), F('rugRound', 'Round rug', 'Decor', 130, 2, 2),
+  F('bedDouble', 'Double bed', 'Bedroom', 1200, 2, 2.2), F('bedSingle', 'Single bed', 'Bedroom', 600, 1.2, 2.2), F('bedBunk', 'Bunk bed', 'Bedroom', 800, 1.2, 2.2), F('cabinetBed', 'Wardrobe', 'Bedroom', 520, 1.4, 0.6), F('sideTable', 'Bedside table', 'Bedroom', 140, 0.6, 0.6),
+  F('kitchenFridge', 'Fridge', 'Kitchen', 900, 0.8, 0.8), F('kitchenStove', 'Stove', 'Kitchen', 700, 0.8, 0.8), F('kitchenCabinet', 'Kitchen unit', 'Kitchen', 260, 0.8, 0.7), F('kitchenSink', 'Kitchen sink', 'Kitchen', 420, 1.6, 0.7), F('kitchenMicrowave', 'Microwave', 'Kitchen', 160, 0.6, 0.4), F('table', 'Dining table', 'Kitchen', 480, 1.6, 1), F('chair', 'Chair', 'Kitchen', 90, 0.5, 0.5), F('stoolBar', 'Bar stool', 'Kitchen', 80, 0.4, 0.4), F('washer', 'Washer', 'Kitchen', 520, 0.8, 0.8),
+  F('bathtub', 'Bathtub', 'Bath', 800, 1.8, 0.9), F('toilet', 'Toilet', 'Bath', 300, 0.5, 0.7), F('bathroomSink', 'Sink', 'Bath', 260, 0.8, 0.5), F('shower', 'Shower', 'Bath', 650, 1, 1),
+  F('desk', 'Desk', 'Office', 380, 1.4, 0.7), F('chairDesk', 'Desk chair', 'Office', 160, 0.6, 0.6), F('computerScreen', 'Monitor', 'Office', 450, 0.6, 0.3), F('laptop', 'Laptop', 'Office', 900, 0.4, 0.3),
+  F('pottedPlant', 'Plant', 'Decor', 70, 0.5, 0.5), F('lampRoundFloor', 'Floor lamp', 'Decor', 120, 0.4, 0.4), F('lampSquareTable', 'Table lamp', 'Decor', 60, 0.3, 0.3), F('coatRack', 'Coat rack', 'Decor', 60, 0.4, 0.4), F('trashcan', 'Bin', 'Decor', 20, 0.4, 0.4),
+];
+export const furnitureOf = (id: string) => FURNITURE.find((f) => f.id === id);
+
 export interface DevProject {
   id: string;
   zone: Zone;
@@ -43,6 +58,8 @@ export interface DevProject {
   indexAtBuy: number;
   quality: number;
   builder?: Builder;
+  /** Furniture placed in the house (metres from the room centre). */
+  furniture?: Placed[];
   renting: boolean;
   /** Unpaid extra cost the build is waiting on. */
   owed: number;

@@ -427,7 +427,7 @@ import { newMarket, stepMarket, holdingValue, STOCK_FEE, COIN_FEE, type MarketSt
 import { VENTURE_BY_TYPE, newVenture, ventureMonth, ventureValue, dropCost, resolveDrop, resolveSpecial, type Venture, type VentureCtx, type VentureType, type PricePoint, type DropPlan } from '../sim/ventures';
 import { LAND_TIERS, NPC_OWNERS, plotKey, plotPrice, roll, snapChance, takenBy, type LandZone } from '../sim/land';
 import { cityLayout, worldKey as currentCountry } from '../world/layout';
-import { zoneOf, buildOf, buildCostFor, projectValue, monthlyRent, buildMonth, builderOf, type Zone, type BuildType, type Builder } from '../sim/realestate';
+import { furnitureOf, zoneOf, buildOf, buildCostFor, projectValue, monthlyRent, buildMonth, builderOf, type Zone, type BuildType, type Builder } from '../sim/realestate';
 import { creditScore, personalOffer, mortgageOffer, paymentFor, LENDERS } from '../sim/bank';
 import { homeDef, newHome, rentFor, livingFor, priceFor, moveInCost, movingFee, renewalMonths, upkeepFor, resaleFor, ownedValue, rentIncome, marketRent, askRent, occupancy, tenantOf, hash as homeHash, costIndex, type HomeState, type HomeTier } from '../sim/home';
 import { GENRE_BY_ID } from '../data/genres';
@@ -3567,6 +3567,9 @@ interface GameActions {
   payOverrun: (projectId: string) => FeatureActionResult;
   setRenting: (projectId: string, on: boolean) => FeatureActionResult;
   sellProject: (projectId: string) => FeatureActionResult;
+  placeFurniture: (projectId: string, itemId: string, x: number, z: number, rot: number) => FeatureActionResult;
+  moveFurniture: (projectId: string, index: number, x: number, z: number, rot: number) => FeatureActionResult;
+  removeFurniture: (projectId: string, index: number) => FeatureActionResult;
   enterCasino: () => FeatureActionResult;
   casinoBlackjack: (action: 'deal' | 'hit' | 'stand' | 'double', bet?: number) => FeatureActionResult;
   casinoRoulette: (bet: RouletteBet, stake: number) => FeatureActionResult & { n?: number };
@@ -19102,6 +19105,39 @@ export const useGameStore = create<GameState & GameActions>()(
       return result;
     },
 
+    placeFurniture: (projectId, itemId, x, z, rot) => {
+      let result: FeatureActionResult = { ok: false, message: 'Cannot place that.' };
+      set((state) => {
+        const p = state.player; const d = (state.devProjects ?? []).find((q) => q.id === projectId); const f = furnitureOf(itemId);
+        if (!p || !d || !f || d.stage !== 'done') return;
+        if ((d.furniture?.length ?? 0) >= 60) { result.message = 'The house is full.'; return; }
+        if (p.career.money < f.price) { result.message = `${f.name} costs $${f.price.toLocaleString()}.`; return; }
+        p.career.money -= f.price; d.spent += f.price;
+        d.furniture = [...(d.furniture ?? []), { id: itemId, x, z, rot }];
+        result = { ok: true, message: `${f.name} placed · $${f.price.toLocaleString()}` };
+      });
+      return result;
+    },
+    moveFurniture: (projectId, index, x, z, rot) => {
+      let result: FeatureActionResult = { ok: false, message: 'Nothing there.' };
+      set((state) => {
+        const d = (state.devProjects ?? []).find((q) => q.id === projectId); const it = d?.furniture?.[index];
+        if (!d || !it) return;
+        it.x = x; it.z = z; it.rot = rot; result = { ok: true, message: 'Moved.' };
+      });
+      return result;
+    },
+    removeFurniture: (projectId, index) => {
+      let result: FeatureActionResult = { ok: false, message: 'Nothing there.' };
+      set((state) => {
+        const p = state.player; const d = (state.devProjects ?? []).find((q) => q.id === projectId); const it = d?.furniture?.[index];
+        if (!p || !d || !it) return;
+        const back = Math.round((furnitureOf(it.id)?.price ?? 0) * 0.5);
+        p.career.money += back; d.furniture!.splice(index, 1);
+        result = { ok: true, message: `Removed · refunded $${back.toLocaleString()}` };
+      });
+      return result;
+    },
     sellProject: (projectId) => {
       let result: FeatureActionResult = { ok: false, message: 'Could not sell.' };
       set((state) => {

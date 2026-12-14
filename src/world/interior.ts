@@ -690,3 +690,16 @@ export const buildMall = (bin: Bin) => buildRoom(bin, {
   ],
   lights: [[-4, 0, '#fff1d0'], [4, 0, '#fff1d0']],
 });
+
+// ─── the house you built ───────────────────────────────────────────────────
+export const HOME_X = 3800;
+export const buildHome = (bin: Bin) => buildRoom(bin, {
+  id: 'myhome', name: 'Your home', x0: HOME_X, placeId: '', W: 5, D: 4, wall: '#efe8da', floor: '#a9834f', sign: 'HOME', signColor: '#ffc21a',
+  boxes: [],
+  npcs: [], visitors: [],
+  spots: [
+    { id: 'decor', x: -3.2, z: 3.0, label: '🛋️ Decorate', reach: 1.3, kind: 'act', act: 'decorate' },
+    { id: 'rest', x: 3.2, z: 3.0, label: 'Rest · home life', reach: 1.3, kind: 'act', act: 'screen:lifestyle' },
+  ],
+  lights: [[-2.5, -1.5, '#ffe3b0'], [2.5, 1.5, '#fff1d0']],
+});

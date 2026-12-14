@@ -32,6 +32,21 @@ export function viewOf(p: Plot): PlotView {
   return t ? { plot: p, status: 'taken', owner: t.by } : { plot: p, status: 'sale' };
 }
 
+/** The footprint of a home you built: shared by the drawing and the doorway. */
+export function homeDims(w: number, d: number, build: string) {
+  return {
+    hw: Math.min(w * 0.8, build === 'bungalow' ? 11 : build === 'family' ? 13 : 16),
+    hd: Math.min(d * 0.6, build === 'bungalow' ? 8 : build === 'family' ? 10 : 12),
+    wallH: build === 'bungalow' ? 3.2 : build === 'family' ? 6 : 7.2,
+  };
+}
+/** Where you step out of the front door (the front faces -z). */
+export function homeDoorOf(p: Plot, build: string) {
+  const w = p.maxX - p.minX, d = p.maxZ - p.minZ, cx = (p.minX + p.maxX) / 2, cz = (p.minZ + p.maxZ) / 2;
+  const { hd } = homeDims(w, d, build);
+  return { x: cx, z: cz - hd / 2 - 2 };
+}
+
 export const landZoneOf = (p: Plot): LandZone => (LAND_ZONES.includes(p.zone) ? (p.zone as LandZone) : 'plots');
 
 export function buildLand(bin: Bin) {
@@ -83,9 +98,7 @@ export function buildLand(bin: Bin) {
     const rs = roofStyleFor(country);
     for (const h of homes) {
       const y0 = 0.19;
-      const hw = Math.min(h.w * 0.8, h.build === 'bungalow' ? 11 : h.build === 'family' ? 13 : 16);
-      const hd = Math.min(h.d * 0.6, h.build === 'bungalow' ? 8 : h.build === 'family' ? 10 : 12);
-      const wallH = h.build === 'bungalow' ? 3.2 : h.build === 'family' ? 6 : 7.2;
+      const { hw, hd, wallH } = homeDims(h.w, h.d, h.build);
       const fz = h.cz + h.front * (hd / 2); // front face z
       box(h.cx, y0 + 0.15, h.cz, hw + 1.2, 0.3, hd + 1.2, '#b9b4aa'); // slab / garden path
       if (h.f < 0.2 || !h.done) {

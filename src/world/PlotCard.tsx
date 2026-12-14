@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { money } from '@/utils/format';
 import { hudStore } from './input';
+import { homeEntry } from './sim';
 import { cityLayout, worldKey, ZONES } from './layout';
 import { landZoneOf, viewOf } from './land';
 import { advisorOf } from '../store/gameStore';
@@ -99,6 +100,9 @@ export function PlotCard() {
             <button className="h-11 rounded-xl bg-amber text-black font-black" onClick={() => { close(); useGameStore.getState().setScreen('investments'); }}>
               {mine?.stage === 'land' ? 'Choose what to build' : 'Open Property'}
             </button>
+            {mine?.stage === 'done' && mine.build && BUILDS.find((b) => b.id === mine.build)?.home ? (
+              <button className="h-11 rounded-xl bg-white/10 border border-amber/40 font-bold" onClick={() => { homeEntry.go = mine.id; close(); }}>🚪 Go inside</button>
+            ) : null}
             {mine?.stage === 'land' ? <button className="h-10 rounded-xl bg-white/10 border border-white/15 font-bold" onClick={() => { const r = useGameStore.getState().sellProject(mine.id); setMsg(r.message); }}>Sell the land back</button> : null}
             {mine?.stage === 'land' ? <div className="text-ink2 text-[12px]">{BUILDS.map((b) => `${b.emoji} ${b.name}`).join(' · ')}</div> : null}
           </div>

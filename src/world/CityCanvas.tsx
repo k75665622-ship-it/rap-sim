@@ -5,7 +5,7 @@
 
 import { BIZ_STYLE } from './layout';
 import { setEventsTab, type EventsTab } from '../components/screens/EventsScreen';
-import { buildLand, plotAt, viewOf } from './land';
+import { buildLand, plotAt, viewOf, homeDoorOf as myHomeDoor } from './land';
 import { shootCam } from './shootcam';
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -17,9 +17,10 @@ import { radio } from './radio';
 import { drivePrefs } from './drivePrefs';
 import { gpsState, refreshGps } from './gps';
 import { tenantOf } from '../sim/home';
-import { buildKitchen, buildStudio, buildLabel, buildCrib, buildRadio, buildStage, buildBank, buildGym, buildDrip, buildApts, buildFlat, buildAirport, buildStadium, buildArena, buildLot, buildMall, type Interior } from './interior';
+import { buildKitchen, buildStudio, buildLabel, buildCrib, buildRadio, buildStage, buildBank, buildGym, buildDrip, buildApts, buildFlat, buildAirport, buildStadium, buildArena, buildLot, buildMall, buildHome, type Interior } from './interior';
 import { setStudioIntent } from './studioIntent';
-import { indoor } from './sim';
+import { indoor, homeEntry } from './sim';
+import { furnishHome } from './home';
 import { storyBus } from '../story/bus';
 import { NODES } from '../story/engine';
 import { daylightAt, minuteDelta } from './daylight';
@@ -176,7 +177,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     gpsBeacon.add(beaconMesh);
     gpsGroup.add(gpsRibbon, gpsBeacon);
     gpsGroup.visible = false;
-    const interiors: Record<string, Interior> = { kitchen: buildKitchen(bin), studio: buildStudio(bin), label: buildLabel(bin), crib: buildCrib(bin), radio: buildRadio(bin), stage: buildStage(bin), bank: buildBank(bin), gym: buildGym(bin), drip: buildDrip(bin), apts: buildApts(bin), flat: buildFlat(bin), airport: buildAirport(bin), stadium: buildStadium(bin), arena: buildArena(bin), lots: buildLot(bin), mall: buildMall(bin) };
+    const interiors: Record<string, Interior> = { kitchen: buildKitchen(bin), studio: buildStudio(bin), label: buildLabel(bin), crib: buildCrib(bin), radio: buildRadio(bin), stage: buildStage(bin), bank: buildBank(bin), gym: buildGym(bin), drip: buildDrip(bin), apts: buildApts(bin), flat: buildFlat(bin), airport: buildAirport(bin), stadium: buildStadium(bin), arena: buildArena(bin), lots: buildLot(bin), mall: buildMall(bin), myhome: buildHome(bin) };
     if (indoor.on) { live.p.x = indoor.exitAt.x; live.p.z = indoor.exitAt.z; live.p.rot = indoor.exitAt.rot; indoor.on = false; hudStore.set({ inside: null }); }
     const scene = new THREE.Group();
     scene.add(gpsGroup, city.root, land.group, player.group, car.group, pShadow, cShadow, sky.group, hemi, sun, sun.target, fill, crowd.group, transport.group, traffic.group);
@@ -210,7 +211,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
   }, []);
 
   const tmp = useMemo(() => ({
-    target: new THREE.Vector3(), want: new THREE.Vector3(), dir: new THREE.Vector3(), lastHud: 0, first: true, ownedRef: undefined as unknown, bestCar: "", carKey: "?", prevMode: "foot" as string, carTick: -1, unit: 0,
+    target: new THREE.Vector3(), want: new THREE.Vector3(), dir: new THREE.Vector3(), lastHud: 0, first: true, ownedRef: undefined as unknown, bestCar: "", carKey: "?", homeId: "" as string, homeSig: "", prevMode: "foot" as string, carTick: -1, unit: 0,
     /** The minute of the day being shown; eases after the game clock. */
     minute: useGameStore.getState().clockMinute ?? 720,
     mode: live.mode as typeof live.mode,
@@ -274,7 +275,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     if (!talkId && tmp.talking) { tmp.talking.hold = 0.6; tmp.talking = null; }
     // A mission card or the 3-2-1 is up: stand still, and E presses the card's main button.
     const missionHold = missions.blocking();
-    const busy = phoneOut || !!talkId || hs.gig || hs.shooting || missionHold;
+    const busy = phoneOut || !!talkId || !!hs.decorating || hs.gig || hs.shooting || missionHold;
     const pressed = takeAction();
     if (pressed && missionHold && !phoneOut) missions.primary();
     const action = pressed && !busy;
@@ -283,6 +284,24 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     let prompt: string | null = null;
     const { residents } = built;
 
+    // Stepping into a house you built, from its plot card.
+    if (homeEntry.go) {
+      const pid = homeEntry.go; homeEntry.go = null;
+      const st0 = useGameStore.getState();
+      const pr = (st0.devProjects ?? []).find((d) => d.id === pid);
+      const plot0 = pr?.plotId ? cityLayout().plots.find((p) => p.id === pr.plotId) : undefined;
+      if (pr && plot0 && pr.build && live.mode === 'foot' && !indoor.on) {
+        const dr = myHomeDoor(plot0, pr.build);
+        tmp.homeId = pr.id; tmp.homeSig = '';
+        enterInterior('myhome', 0, -1, dr.x, dr.z);
+      }
+    }
+    if (indoor.on && indoor.id === 'myhome') {
+      // Keep the furniture in step with the Decorate screen.
+      const pr = (useGameStore.getState().devProjects ?? []).find((d) => d.id === tmp.homeId);
+      const sig = (pr?.furniture ?? []).map((f) => `${f.id}@${f.x},${f.z},${f.rot}`).join('|');
+      if (sig !== tmp.homeSig) { tmp.homeSig = sig; furnishHome(built.interiors.myhome, pr?.furniture ?? []); }
+    }
     if (indoor.on && live.mode === 'foot') {
       const K = built.interiors[indoor.id ?? 'kitchen'];
       const st = useGameStore.getState().story;
@@ -338,6 +357,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
                   if (scr === 'events') setEventsTab((sub as EventsTab) ?? 'football');
                   useGameStore.getState().setScreen(scr as never);
                 }
+                else if (sp.act === 'decorate') hudStore.set({ decorating: tmp.homeId })
                 else if (sp.act === 'video') useGameStore.getState().setScreen('create_video');
                 else { setStudioIntent(sp.act as 'record'); useGameStore.getState().setScreen('studio'); }
               }

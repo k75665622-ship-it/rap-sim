@@ -109,11 +109,13 @@ export interface HudState {
   shooting: boolean;
   /** Which building you're standing inside, if any. */
   inside: string | null;
+  /** The home whose Decorate screen is open (project id). */
+  decorating: string | null;
   /** The full-screen map is open (other floating chips tuck away). */
   mapOpen: boolean;
 }
 
-let hud: HudState = { mode: 'foot', prompt: null, speedKmh: 0, toast: null, talk: null, plot: null, camp: null, biz: null, nearStage: false, gig: false, shooting: false, inside: null, mapOpen: false };
+let hud: HudState = { mode: 'foot', prompt: null, speedKmh: 0, toast: null, talk: null, plot: null, camp: null, biz: null, nearStage: false, gig: false, shooting: false, inside: null, decorating: null, mapOpen: false };
 const hudListeners = new Set<() => void>();
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 

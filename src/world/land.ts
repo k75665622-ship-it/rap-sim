@@ -6,6 +6,8 @@ import { useGameStore } from '../store/gameStore';
 import { npcBuilding, plotKey, takenBy, type LandZone } from '../sim/land';
 import { dateToSerial } from '../sim/gameClock';
 import { BUILDS } from '../sim/realestate';
+import { roofStyleFor, roofGeometry } from './regional';
+import { currentCountry } from './layout';
 import type { Bin } from './build';
 
 export type PlotStatus = 'sale' | 'yours' | 'taken' | 'auction' | 'pending';
@@ -61,6 +63,69 @@ export function buildLand(bin: Bin) {
   const signs = mk(merged, n);
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+  // Homes you are building get real geometry: slab, walls, roof, door, windows.
+  const homeMat = bin.add(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const homeMesh = new THREE.Mesh(new THREE.BufferGeometry(), homeMat);
+  homeMesh.frustumCulled = false;
+  group.add(homeMesh);
+  type Home = { cx: number; cz: number; w: number; d: number; f: number; done: boolean; build: string; color: string; front: number };
+  const homeGeo = (homes: Home[]) => {
+    const P: number[] = [], N: number[] = [], C: number[] = [];
+    const col = new THREE.Color();
+    const box = (x: number, y: number, z: number, w: number, h: number, d: number, color: string) => {
+      const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z);
+      const pa = g.getAttribute('position'), na = g.getAttribute('normal');
+      col.set(color);
+      for (let i = 0; i < pa.count; i++) { P.push(pa.getX(i), pa.getY(i), pa.getZ(i)); N.push(na.getX(i), na.getY(i), na.getZ(i)); C.push(col.r, col.g, col.b); }
+      g.dispose();
+    };
+    const country = currentCountry();
+    const rs = roofStyleFor(country);
+    for (const h of homes) {
+      const y0 = 0.19;
+      const hw = Math.min(h.w * 0.8, h.build === 'bungalow' ? 11 : h.build === 'family' ? 13 : 16);
+      const hd = Math.min(h.d * 0.6, h.build === 'bungalow' ? 8 : h.build === 'family' ? 10 : 12);
+      const wallH = h.build === 'bungalow' ? 3.2 : h.build === 'family' ? 6 : 7.2;
+      const fz = h.cz + h.front * (hd / 2); // front face z
+      box(h.cx, y0 + 0.15, h.cz, hw + 1.2, 0.3, hd + 1.2, '#b9b4aa'); // slab / garden path
+      if (h.f < 0.2 || !h.done) {
+        const g = h.done ? 1 : h.f < 0.2 ? 0 : Math.min(1, (h.f - 0.2) / 0.4);
+        if (g <= 0) { // foundation: corner posts
+          for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(h.cx + px * hw / 2, y0 + 1, h.cz + pz * hd / 2, 0.3, 2, 0.3, '#d9a441');
+          continue;
+        }
+        const wh = wallH * g;
+        box(h.cx, y0 + 0.3 + wh / 2, h.cz, hw, wh, hd, g < 1 ? '#c9c2b4' : h.color); // bare block, then painted
+        if (g < 1) { for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(h.cx + px * hw / 2, y0 + 0.3 + (wh + 1.2) / 2, h.cz + pz * hd / 2, 0.14, wh + 1.2, 0.14, '#d9a441'); continue; }
+        // walls up, roof on the way
+        box(h.cx, y0 + 0.3 + wallH + 0.15, h.cz, hw + 0.3, 0.3, hd + 0.3, '#d9a441');
+        continue;
+      }
+      box(h.cx, y0 + 0.3 + wallH / 2, h.cz, hw, wallH, hd, h.color);
+      // Door and windows on the front.
+      box(h.cx, y0 + 0.3 + 1.05, fz + h.front * 0.03, 1.3, 2.1, 0.12, '#5a3a24');
+      const floors = wallH > 4 ? 2 : 1, n = Math.max(2, Math.round(hw / 3.4));
+      for (let fl = 0; fl < floors; fl++) for (let i = 0; i < n; i++) {
+        const wx = h.cx - hw / 2 + (hw / n) * (i + 0.5);
+        if (fl === 0 && Math.abs(wx - h.cx) < 1.6) continue;
+        box(wx, y0 + 0.3 + 1.8 + fl * 3, fz + h.front * 0.03, 1.2, 1.2, 0.1, '#35516b');
+      }
+      if (h.build === 'mansion') { box(h.cx - hw / 2 - 2.5, y0 + 0.3 + 2, h.cz, 5, 4, hd * 0.8, h.color); box(h.cx + hw / 2 + 4, y0 + 0.12, h.cz + 1, 7, 0.1, 4.5, '#4fb3d9'); } // studio wing + pool
+      if (h.build !== 'bungalow') box(h.cx + hw / 2 + 2.2, y0 + 0.3 + 1.3, h.cz, 4, 2.6, Math.min(hd, 6), '#c9c2b4'); // garage
+      if (rs.kind === 'flat') box(h.cx, y0 + 0.3 + wallH + 0.3, h.cz, hw + 0.4, 0.6, hd + 0.4, '#bdb6aa');
+      else {
+        const rg = roofGeometry(rs.kind, hw, hd, y0 + 0.3 + wallH, h.cx, h.cz, rs.pitch, rs.colors[(Math.round(h.cx) >>> 0) % rs.colors.length], rs.chimney);
+        const pa = rg.getAttribute('position'), na = rg.getAttribute('normal'), ca = rg.getAttribute('color');
+        for (let i = 0; i < pa.count; i++) { P.push(pa.getX(i), pa.getY(i), pa.getZ(i)); N.push(na.getX(i), na.getY(i), na.getZ(i)); C.push(ca.getX(i), ca.getY(i), ca.getZ(i)); }
+        rg.dispose();
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    return g;
+  };
   let sig = '';
   const refresh = () => {
     const st = useGameStore.getState();
@@ -70,6 +135,7 @@ export function buildLand(bin: Bin) {
     if (s === sig) return;
     sig = s;
     let gi = 0, bi = 0, si = 0;
+    const homes: Home[] = [];
     for (const p of L.plots) {
       const v = viewOf(p);
       const w = p.maxX - p.minX, d = p.maxZ - p.minZ, cx = (p.minX + p.maxX) / 2, cz = (p.minZ + p.maxZ) / 2;
@@ -85,7 +151,12 @@ export function buildLand(bin: Bin) {
         if (nb) { h = nb.floors * 3.2; color = nb.color; }
       } else if (v.status === 'yours') {
         const pr = (st.devProjects ?? []).find((x) => x.id === v.projectId)!;
-        if (pr.stage === 'building' && pr.startSerial !== undefined && pr.doneSerial !== undefined) {
+        const bd0 = pr.build ? BUILDS.find((x) => x.id === pr.build) : undefined;
+        if (bd0?.home && (pr.stage === 'building' || pr.stage === 'done')) {
+          const f = pr.stage === 'done' ? 1 : Math.max(0, Math.min(1, ((pr.startSerial !== undefined && pr.doneSerial !== undefined) ? (serial - pr.startSerial) / Math.max(1, pr.doneSerial - pr.startSerial) : 0)));
+          homes.push({ cx, cz, w, d, f, done: pr.stage === 'done', build: pr.build!, color: { bungalow: '#eadfc8', family: '#e9d6c0', mansion: '#f4efe6' }[pr.build as 'bungalow'] ?? '#eadfc8', front: -1 });
+          if (pr.stage === 'done' || f >= 0.6) { /* roofed or nearly; drawn by homeGeo */ }
+        } else if (pr.stage === 'building' && pr.startSerial !== undefined && pr.doneSerial !== undefined) {
           const f = Math.max(0.12, Math.min(1, (serial - pr.startSerial) / Math.max(1, pr.doneSerial - pr.startSerial)));
           h = 1 + f * 9; color = '#d9a441'; foot = 0.42 + f * 0.13; // scaffolding yellow, growing
         } else if (pr.stage === 'done' && pr.build) {
@@ -100,6 +171,7 @@ export function buildLand(bin: Bin) {
         bi++;
       }
     }
+    homeMesh.geometry.dispose(); homeMesh.geometry = homeGeo(homes);
     for (const [im, k] of [[ground, gi], [bldg, bi], [roofs, bi], [signs, si]] as Array<[THREE.InstancedMesh, number]>) {
       im.count = k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }

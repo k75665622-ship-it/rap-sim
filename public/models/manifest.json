@@ -1,0 +1,40 @@
+{
+ "cars": {
+  "sedan": {
+   "file": "models/sedan.glb",
+   "paint": []
+  },
+  "hatch": {
+   "file": "models/hatchback-sports.glb",
+   "paint": []
+  },
+  "suv": {
+   "file": "models/suv.glb",
+   "paint": []
+  },
+  "pickup": {
+   "file": "models/truck.glb",
+   "paint": []
+  },
+  "minibus": {
+   "file": "models/van.glb",
+   "paint": []
+  },
+  "taxi": {
+   "file": "models/taxi.glb",
+   "paint": []
+  },
+  "coupe": {
+   "file": "models/sedan-sports.glb",
+   "paint": []
+  },
+  "super": {
+   "file": "models/race-future.glb",
+   "paint": []
+  },
+  "wedge": {
+   "file": "models/race.glb",
+   "paint": []
+  }
+ }
+}

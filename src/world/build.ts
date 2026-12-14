@@ -472,7 +472,8 @@ export function buildCity(bin: Bin): CityObjects {
   // Parked cars (the frame loop hides the far ones).
   const parkedRoot = new THREE.Group();
   for (const pc of L.parked) {
-    const car = buildCar(pc.color, bin, pc.kind);
+    // Only the dealership's display cars (those with a kind) may use a real model: a street full of them would be too heavy.
+    const car = buildCar(pc.color, bin, pc.kind, undefined, !!pc.kind);
     bake(car.group, bin);
     car.group.position.set(pc.x, 0, pc.z);
     car.group.rotation.y = pc.heading;
@@ -550,6 +551,7 @@ const chunkOf = (x: number, z: number) => `${Math.floor((x - WORLD.x0) / CHUNK)}
 
 /** A parked car never moves: fold its plain parts into one mesh (one draw call, not a dozen). */
 function bake(group: THREE.Group, bin: Bin): void {
+  if (group.userData.glb) return; // a real model keeps its own materials and textures
   group.updateMatrixWorld(true);
   const parts: THREE.BufferGeometry[] = [];
   const gone: THREE.Mesh[] = [];
@@ -758,8 +760,8 @@ export function buildPlayer(look: Look | undefined, bin: Bin): PlayerModel {
 export type { CarModel, CarKind } from './vehicles';
 
 /** The player's own car. (Street traffic builds its own mix: see vehicles.ts.) */
-export function buildCar(color: string, bin: Bin, kind: CarKind = 'sedan'): CarModel {
-  return buildVehicle(kind, color, bin, true);
+export function buildCar(color: string, bin: Bin, kind: CarKind = 'sedan', id?: string, allowModel = true): CarModel {
+  return buildVehicle(kind, color, bin, true, id, allowModel);
 }
 
 // ─── the sky ───────────────────────────────────────────────────────────────

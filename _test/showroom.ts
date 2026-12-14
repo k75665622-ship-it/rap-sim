@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { Bin } from '../src/world/build';
 import { buildVehicle, CAR_KINDS } from '../src/world/vehicles';
+import { preloadModels } from '../src/world/models';
+preloadModels();
+await new Promise((r) => setTimeout(r, 1200)); // let any public/models cars arrive
 import { archetypeLook, type Archetype } from '../src/world/archetypes';
 import { buildCrowdModel, buildPlayerModel, type Style } from '../src/world/characters';
 

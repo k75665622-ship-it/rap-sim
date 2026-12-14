@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Bin } from './build';
+import { buildModelCar } from './models';
 
 export type CarKind = 'sedan' | 'hatch' | 'suv' | 'pickup' | 'minibus' | 'taxi' | 'coupe' | 'super' | 'wedge';
 
@@ -137,7 +138,9 @@ class Parts {
  * One vehicle. `hero` is the player's own car: nicer paint, and wheels that steer and
  * spin on their own. Street traffic keeps its wheels merged in, so it stays cheap.
  */
-export function buildVehicle(kind: CarKind, color: string, bin: Bin, hero = false): CarModel {
+export function buildVehicle(kind: CarKind, color: string, bin: Bin, hero = false, id?: string, allowModel = hero): CarModel {
+  // A real model (public/models) wins over the built-in shape, when there is one.
+  if (allowModel) { const m = buildModelCar([id, kind], color, bin, CAR_LENGTH[kind]); if (m) return m; }
   const taxi = kind === 'taxi';
   const spec = SPECS[taxi ? 'sedan' : kind];
   const { len, width: W, wheelR } = spec;

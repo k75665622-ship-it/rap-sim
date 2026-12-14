@@ -10,6 +10,7 @@ import { shootCam } from './shootcam';
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { models } from './models';
 import { Bin, blobTexture, buildCar, buildCity, buildCrowd, buildPlayer, buildSky, type CrowdPose } from './build';
 import { cast, homeDoorNear, isOut, stepPeople, whereIs, type Resident } from './people';
 import { radio } from './radio';
@@ -636,12 +637,13 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
         tmp.bestCar = (owned ?? []).filter((a) => a.category === 'car' && CAR_LOOK[a.id]).sort((a, b) => b.cost - a.cost)[0]?.id ?? '';
       }
       if (testDrive.id && !testDrive.active()) testDrive.end();
-      const key = testDrive.active() ? testDrive.id : tmp.bestCar;
+      const key = (testDrive.active() ? testDrive.id : tmp.bestCar) + '|' + models.version;
       if (testDrive.spawn) { live.car.x = testDrive.spawn.x; live.car.z = testDrive.spawn.z; live.car.heading = testDrive.spawn.heading; live.car.v = 0; testDrive.spawn = null; }
       if (key !== tmp.carKey) {
         tmp.carKey = key;
-        const look = key && CAR_LOOK[key] ? CAR_LOOK[key] : { kind: 'sedan' as const, paint: '#ffb800' };
-        const fresh = buildCar(look.paint, built.bin, look.kind);
+        const id = key.split('|')[0];
+        const look = id && CAR_LOOK[id] ? CAR_LOOK[id] : { kind: 'sedan' as const, paint: '#ffb800' };
+        const fresh = buildCar(look.paint, built.bin, look.kind, id || undefined);
         for (const ch of [...car.group.children]) if (ch !== built.beam && ch !== built.beam.target) car.group.remove(ch);
         for (const ch of [...fresh.group.children]) car.group.add(ch);
         car.body = fresh.body; car.steer = fresh.steer; car.wheels = fresh.wheels;

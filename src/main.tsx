@@ -5,6 +5,7 @@ import { setCurrencyCountry } from "./utils/currency";
 import "./index.css";
 import "./studio-cinematic.css";
 import { loadKit } from "./audio/kit";
+import { preloadModels } from "./world/models";
 import { registerPattern } from "./audio/beat";
 import { flushAutosave, flushSideTicks, useGameStore, awardWorld } from "./store/gameStore";
 import * as awardSeasons from "./sim/awardSeasons";
@@ -128,6 +129,7 @@ async function boot() {
 void boot();
 
 // Real drum and instrument sounds load quietly in the background.
+preloadModels(); // real 3D cars from public/models, if any
 (window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 800)))(() => { void loadKit(); });
 
 // Beats you built play exactly as you made them: register their patterns whenever the library changes.

@@ -43,6 +43,14 @@ export const FURNITURE: FurnitureDef[] = [
 ];
 export const furnitureOf = (id: string) => FURNITURE.find((f) => f.id === id);
 
+/** Inside each home plan: half-sizes of the room (metres) and partition walls [x0,x1,z0,z1] with doorways left open. */
+export const FLOORPLANS: Record<'bungalow' | 'family' | 'mansion', { W: number; D: number; walls: Array<[number, number, number, number]> }> = {
+  bungalow: { W: 4, D: 3.5, walls: [] },
+  family: { W: 5, D: 4, walls: [[-2.6, -2.4, -4, -1.3], [-2.6, -2.4, 1.3, 4]] },
+  mansion: { W: 7, D: 5, walls: [[-4.1, -3.9, -5, -1.4], [-4.1, -3.9, 1.4, 5], [3.9, 4.1, -5, -1.4], [3.9, 4.1, 1.4, 5]] },
+};
+export const planOf = (b?: string) => FLOORPLANS[(b as keyof typeof FLOORPLANS) ?? 'family'] ?? FLOORPLANS.family;
+
 export interface DevProject {
   id: string;
   zone: Zone;

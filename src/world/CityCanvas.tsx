@@ -177,7 +177,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     gpsBeacon.add(beaconMesh);
     gpsGroup.add(gpsRibbon, gpsBeacon);
     gpsGroup.visible = false;
-    const interiors: Record<string, Interior> = { kitchen: buildKitchen(bin), studio: buildStudio(bin), label: buildLabel(bin), crib: buildCrib(bin), radio: buildRadio(bin), stage: buildStage(bin), bank: buildBank(bin), gym: buildGym(bin), drip: buildDrip(bin), apts: buildApts(bin), flat: buildFlat(bin), airport: buildAirport(bin), stadium: buildStadium(bin), arena: buildArena(bin), lots: buildLot(bin), mall: buildMall(bin), myhome: buildHome(bin) };
+    const interiors: Record<string, Interior> = { kitchen: buildKitchen(bin), studio: buildStudio(bin), label: buildLabel(bin), crib: buildCrib(bin), radio: buildRadio(bin), stage: buildStage(bin), bank: buildBank(bin), gym: buildGym(bin), drip: buildDrip(bin), apts: buildApts(bin), flat: buildFlat(bin), airport: buildAirport(bin), stadium: buildStadium(bin), arena: buildArena(bin), lots: buildLot(bin), mall: buildMall(bin), myhome_bungalow: buildHome(bin, 'bungalow'), myhome_family: buildHome(bin, 'family'), myhome_mansion: buildHome(bin, 'mansion') };
     if (indoor.on) { live.p.x = indoor.exitAt.x; live.p.z = indoor.exitAt.z; live.p.rot = indoor.exitAt.rot; indoor.on = false; hudStore.set({ inside: null }); }
     const scene = new THREE.Group();
     scene.add(gpsGroup, city.root, land.group, player.group, car.group, pShadow, cShadow, sky.group, hemi, sun, sun.target, fill, crowd.group, transport.group, traffic.group);
@@ -293,14 +293,14 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
       if (pr && plot0 && pr.build && live.mode === 'foot' && !indoor.on) {
         const dr = myHomeDoor(plot0, pr.build);
         tmp.homeId = pr.id; tmp.homeSig = '';
-        enterInterior('myhome', 0, -1, dr.x, dr.z);
+        enterInterior(`myhome_${pr.build}`, 0, -1, dr.x, dr.z);
       }
     }
-    if (indoor.on && indoor.id === 'myhome') {
+    if (indoor.on && indoor.id?.startsWith('myhome_')) {
       // Keep the furniture in step with the Decorate screen.
       const pr = (useGameStore.getState().devProjects ?? []).find((d) => d.id === tmp.homeId);
       const sig = (pr?.furniture ?? []).map((f) => `${f.id}@${f.x},${f.z},${f.rot}`).join('|');
-      if (sig !== tmp.homeSig) { tmp.homeSig = sig; furnishHome(built.interiors.myhome, pr?.furniture ?? []); }
+      if (sig !== tmp.homeSig) { tmp.homeSig = sig; furnishHome(built.interiors[indoor.id!], pr?.furniture ?? []); }
     }
     if (indoor.on && live.mode === 'foot') {
       const K = built.interiors[indoor.id ?? 'kitchen'];

@@ -8,6 +8,7 @@ import { dateToSerial } from '../sim/gameClock';
 import { BUILDS } from '../sim/realestate';
 import { roofStyleFor, roofGeometry } from './regional';
 import { currentCountry } from './layout';
+import { houseModel, houses, preloadHouses } from './houses';
 import type { Bin } from './build';
 
 export type PlotStatus = 'sale' | 'yours' | 'taken' | 'auction' | 'pending';
@@ -80,10 +81,12 @@ export function buildLand(bin: Bin) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
   // Homes you are building get real geometry: slab, walls, roof, door, windows.
   const homeMat = bin.add(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  preloadHouses();
+  const modelGroup = new THREE.Group(); group.add(modelGroup);
   const homeMesh = new THREE.Mesh(new THREE.BufferGeometry(), homeMat);
   homeMesh.frustumCulled = false;
   group.add(homeMesh);
-  type Home = { cx: number; cz: number; w: number; d: number; f: number; done: boolean; build: string; color: string; front: number };
+  type Home = { cx: number; cz: number; w: number; d: number; f: number; done: boolean; id: string; build: string; color: string; front: number };
   const homeGeo = (homes: Home[]) => {
     const P: number[] = [], N: number[] = [], C: number[] = [];
     const col = new THREE.Color();
@@ -96,8 +99,20 @@ export function buildLand(bin: Bin) {
     };
     const country = currentCountry();
     const rs = roofStyleFor(country);
+    modelGroup.clear();
     for (const h of homes) {
       const y0 = 0.19;
+      if (h.done) {
+        const { hw: mw, hd: md } = homeDims(h.w, h.d, h.build);
+        let seed = 0; for (let i = 0; i < h.id.length; i++) seed = (seed * 31 + h.id.charCodeAt(i)) | 0;
+        const mdl = houseModel(h.build, seed, mw + 3, md + 3);
+        if (mdl) {
+          mdl.position.set(h.cx, y0 + 0.3, h.cz);
+          modelGroup.add(mdl);
+          box(h.cx, y0 + 0.15, h.cz, mw + 4, 0.3, md + 4, '#b9b4aa'); // paving under the house
+          continue;
+        }
+      }
       const { hw, hd, wallH } = homeDims(h.w, h.d, h.build);
       const fz = h.cz + h.front * (hd / 2); // front face z
       box(h.cx, y0 + 0.15, h.cz, hw + 1.2, 0.3, hd + 1.2, '#b9b4aa'); // slab / garden path
@@ -144,7 +159,7 @@ export function buildLand(bin: Bin) {
     const st = useGameStore.getState();
     const serial = dateToSerial(st.gameDate);
     const country = worldKey();
-    const s = `${country}|${(st.devProjects ?? []).map((d) => d.plotId ? d.plotId + d.stage : '').join(',')}|${Object.keys(st.landTaken ?? {}).length}|${(st.deals ?? []).length}|${(st.landAuctions ?? []).map((a) => a.plotId + a.bidder).join(',')}|${Math.floor(serial / 10)}`;
+    const s = `${country}|${(st.devProjects ?? []).map((d) => d.plotId ? d.plotId + d.stage : '').join(',')}|${Object.keys(st.landTaken ?? {}).length}|${(st.deals ?? []).length}|${(st.landAuctions ?? []).map((a) => a.plotId + a.bidder).join(',')}|${Math.floor(serial / 10)}|${houses.version}`;
     if (s === sig) return;
     sig = s;
     let gi = 0, bi = 0, si = 0;
@@ -167,7 +182,7 @@ export function buildLand(bin: Bin) {
         const bd0 = pr.build ? BUILDS.find((x) => x.id === pr.build) : undefined;
         if (bd0?.home && (pr.stage === 'building' || pr.stage === 'done')) {
           const f = pr.stage === 'done' ? 1 : Math.max(0, Math.min(1, ((pr.startSerial !== undefined && pr.doneSerial !== undefined) ? (serial - pr.startSerial) / Math.max(1, pr.doneSerial - pr.startSerial) : 0)));
-          homes.push({ cx, cz, w, d, f, done: pr.stage === 'done', build: pr.build!, color: { bungalow: '#eadfc8', family: '#e9d6c0', mansion: '#f4efe6' }[pr.build as 'bungalow'] ?? '#eadfc8', front: -1 });
+          homes.push({ id: p.id, cx, cz, w, d, f, done: pr.stage === 'done', build: pr.build!, color: { bungalow: '#eadfc8', family: '#e9d6c0', mansion: '#f4efe6' }[pr.build as 'bungalow'] ?? '#eadfc8', front: -1 });
           if (pr.stage === 'done' || f >= 0.6) { /* roofed or nearly; drawn by homeGeo */ }
         } else if (pr.stage === 'building' && pr.startSerial !== undefined && pr.doneSerial !== undefined) {
           const f = Math.max(0.12, Math.min(1, (serial - pr.startSerial) / Math.max(1, pr.doneSerial - pr.startSerial)));

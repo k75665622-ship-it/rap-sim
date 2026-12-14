@@ -13,6 +13,7 @@ import { playSongById, songKey, stopPreview } from '../audio/quickPlay';
 import { hudStore } from './input';
 import { cast, describe, type Resident } from './people';
 import { phone } from './phone';
+import { attitude, memoryOf, remember } from './memory';
 import type { NPC } from '../types/game';
 
 const ROLE: Record<string, string> = {
@@ -28,6 +29,10 @@ function pick<T>(arr: T[], seed: string): T { let x = 0; for (let i = 0; i < see
 function greeting(r: Resident, npc: NPC | undefined, me: { name: string; fame: number }, day: number): string {
   const first = me.name.split(' ')[0];
   const seed = `${r.id}|${day}`;
+  // They remember: a car that nearly hit them, or the chats you've had.
+  const mood = attitude(r.id, me.fame), mem = memoryOf(r.id);
+  if (mood <= -0.35) return pick(['Watch where you drive! You nearly flattened me.', 'You\'re the one with the car. Careful, eh!', `I haven't forgotten ${mem.nearMiss > 1 ? 'those near misses' : 'that car'}.`], seed);
+  if (mood >= 0.5 && mem.chats >= 3) return pick([`${first}! Our regular chat. How are things?`, 'There you are! Good to see a friendly face.', `Ah, ${first}. Every time we meet it's a good day.`], seed);
   if (!npc) {
     if (me.fame < 10) return pick(['Morning! Nice day, eh?', 'Hmm? Oh — hi.', 'You lost? The kitchen is that way.', 'Ei, the heat today…'], seed);
     if (me.fame < 30) return pick([`Wait… are you ${me.name}? From Chirp?`, `My cousin plays your song. ${first}, right?`, 'I know you from somewhere… the radio?'], seed);
@@ -71,6 +76,7 @@ function Card({ r }: { r: Resident }) {
   // Ignore taps for a moment after it opens.
   const [armed, setArmed] = useState(false);
   useEffect(() => { const t = window.setTimeout(() => setArmed(true), 400); return () => window.clearTimeout(t); }, []);
+  useEffect(() => { remember(r.id, 'chat', day); }, [r.id, day]);
   const close = () => hudStore.set({ talk: null });
   const me = { name: player?.artistName ?? 'you', fame: player ? blendedFame(player) : 0 };
   const line = said ?? greeting(r, npc, me, day);

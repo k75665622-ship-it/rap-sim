@@ -15,6 +15,7 @@ import { phone, usePhoneOpen } from './phone';
 import { useUnread } from './Phone';
 import { TalkCard } from './TalkCard';
 import { PlotCard } from './PlotCard';
+import { HomeDecor } from './HomeDecor';
 import { ForestCard } from './ForestCard';
 import { BizCard } from './BizCard';
 import { StageOverlays } from './Stage';
@@ -171,6 +172,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
       {hud.mapOpen ? null : <MissionHud touch={touch} />}
       <TalkCard />
       <PlotCard />
+      <HomeDecor />
       <ForestCard />
       <BizCard />
       <StageOverlays />

@@ -2,34 +2,18 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadFurniture as loadModel, fittedFurniture } from '../../world/furniture';
 import { useGameStore } from '../../store/gameStore';
 import { FURNITURE, furnitureOf, type DevProject } from '../../sim/realestate';
 import { Button } from '../ui/kit';
 import { usd } from './shared';
 
 const ROOM_W = 10, ROOM_D = 8;
-const cache = new Map<string, Promise<THREE.Object3D>>();
-const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
-function loadModel(id: string): Promise<THREE.Object3D> {
-  let p = cache.get(id);
-  if (!p) { p = new GLTFLoader().loadAsync(`${base.replace(/\/$/, '')}/models/furniture/${id}.glb`).then((g) => g.scene); cache.set(id, p); }
-  return p;
-}
-
 function Piece({ id, x, z, rot, selected, onPick }: { id: string; x: number; z: number; rot: number; selected: boolean; onPick: () => void }) {
   const [obj, setObj] = useState<THREE.Object3D | null>(null);
-  useEffect(() => { let on = true; loadModel(id).then((o) => { if (on) setObj(o.clone(true)); }).catch(() => {}); return () => { on = false; }; }, [id]);
+  useEffect(() => { let on = true; loadModel(id).then((o) => { if (on) setObj(o); }).catch(() => {}); return () => { on = false; }; }, [id]);
   const def = furnitureOf(id);
-  const scaled = useMemo(() => {
-    if (!obj) return null;
-    // Kenney furniture is about 1 unit = 1 m already; fit the longest side to the catalog footprint if way off.
-    const box = new THREE.Box3().setFromObject(obj); const sz = box.getSize(new THREE.Vector3());
-    const want = Math.max(def?.w ?? 1, def?.d ?? 1); const have = Math.max(sz.x, sz.z, 0.01);
-    const k = have > want * 2.5 || have < want / 2.5 ? want / have : 1;
-    obj.scale.setScalar(k); obj.position.y = -box.min.y * k;
-    return obj;
-  }, [obj, def]);
+  const scaled = useMemo(() => (obj ? fittedFurniture(obj, id) : null), [obj, id]);
   return (
     <group position={[x, 0.02, z]} rotation={[0, (rot * Math.PI) / 2, 0]} onPointerDown={(e) => { e.stopPropagation(); onPick(); }}>
       {scaled && <primitive object={scaled} />}

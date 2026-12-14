@@ -382,3 +382,6 @@ export function lerpAngle(a: number, b: number, t: number): number {
 export const indoor: { on: boolean; id: string | null; solids: Box[]; bounds: Box | null; exitAt: { x: number; z: number; rot: number } } = {
   on: false, id: null, solids: [], bounds: null, exitAt: { x: 0, z: 0, rot: 0 },
 };
+
+/** A request from the UI to step inside a home you built (project id). */
+export const homeEntry: { go: string | null } = { go: null };

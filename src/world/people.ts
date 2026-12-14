@@ -26,6 +26,7 @@ import type { NPC } from '../types/game';
 import { hairKindFor, styleOf, type HairKind, type Style } from './characters';
 import { archetypeLook, STREET_MIX } from './archetypes';
 import { outfitFor } from './regional';
+import { remember } from './memory';
 
 const LANE = ROAD_HALF + SIDEWALK / 2;   // 7.5 m from a road's centre
 const LANE_END = WORLD.x1 - 2;
@@ -592,7 +593,7 @@ export function stepPeople(dt: number, minute: number, car: CarShape | null, now
         if (pw - Math.abs(lx) < pl - Math.abs(lz)) lx = Math.sign(lx || 1) * pw; else lz = Math.sign(lz || 1) * pl;
         r.x = car.x + lx * cos + lz * sin;
         r.z = car.z - lx * sin + lz * cos;
-        if (Math.abs(car.v) > 2) { r.startle = 1.4; scared = true; }
+        if (Math.abs(car.v) > 2) { r.startle = 1.4; scared = true; remember(r.id, 'nearMiss', day); }
       }
     }
   }

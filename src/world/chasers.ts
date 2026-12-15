@@ -80,4 +80,4 @@ export function buildChaserCars(bin: Bin, max = 4) {
 
 export { length as pathLength };
 
-if (import.meta.env?.DEV && typeof window !== 'undefined') (window as unknown as { __rapChasers: unknown }).__rapChasers = chasers;
+if (typeof window !== "undefined") (window as unknown as { __rapChasers: unknown }).__rapChasers = chasers;

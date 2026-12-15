@@ -159,7 +159,7 @@ function goOn(st: StoryState, to: string | undefined, ctx: Ctx) {
 export const DEFAULT_TRIES = 3;
 export const DEFAULT_MINUTES = 20;
 /** Score needed per medal when a beat doesn't set its own. Finishing at all is bronze. */
-export const VERB_MEDALS: Record<PlaySpec['task']['verb'], { gold: number; silver: number }> = { run: { gold: 35, silver: 15 } };
+export const VERB_MEDALS: Record<PlaySpec['task']['verb'], { gold: number; silver: number }> = { run: { gold: 35, silver: 15 }, escape: { gold: 60, silver: 25 } };
 
 export function medalOf(spec: PlaySpec, score: number): Exclude<Medal, 'miss'> {
   const m = spec.medals ?? VERB_MEDALS[spec.task.verb];

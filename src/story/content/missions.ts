@@ -182,6 +182,50 @@ const nodes: StoryNode[] = [
       { id: 'busy', label: 'Things came up.', tone: 'quiet' },
     ],
   },
+  // ── Flashbulbs: the first chase (NL-1.2) ──────────────────────────────
+  {
+    id: 'mx_flash_call', arc: 'missions', channel: 'call', from: 'mimi', expires: 2, hours: [10, 22], title: 'Mimi: they found your car',
+    lines: [
+      { who: 'mimi', text: "{name}, a blog just posted your number plate. There are two cars outside the block with cameras on the dash, and they are NOT fans." },
+      { who: 'mimi', text: "Do not stop. Do not give a statement. Get in your car, lose them in the streets, and get to the studio. They don't have an appointment, and the door has a lock." },
+    ],
+    choices: [
+      { id: 'go', label: "Okay. Driving.", tone: 'sharp', goto: 'mx_flash_run' },
+      { id: 'talk', label: "I'll just talk to them.", tone: 'honest', fx: [bond('mimi', -1), { k: 'fans', v: 30 }, mem('You stopped to talk to the bloggers who followed your car. Mimi was not impressed.', 'neutral', 'people')] },
+    ],
+  },
+  {
+    id: 'mx_flash_run', arc: 'missions', channel: 'play', from: 'mimi', expires: 2, title: 'Flashbulbs',
+    lines: [
+      { who: 'narr', text: 'Two dark cars pull out behind you. A phone is held up at a window. The flash hits your mirror.' },
+      { who: 'mimi', text: 'Left, right, left. Use the side streets. I will unlock the studio.' },
+    ],
+    choices: [],
+    play: {
+      task: { verb: 'escape', to: 'studio', chasers: 2, speed: 15, steps: ['Lose the bloggers and reach the studio'] },
+      objective: 'Two cars are following you. Shake them and get to the studio before they catch up.',
+      minutes: 25,
+      tries: 3,
+      outcomes: {
+        gold: {
+          say: 'The studio gate shuts behind you. The cameras roll past, looking for a car that is already inside.',
+          fx: [bond('mimi', 3), rep('hustle', 1), { k: 'fame', v: 1 }, f('mx_flash_gold'), mem('Two bloggers chased you across the city. You lost them completely and Mimi unlocked the studio in time.', 'good', 'people')],
+        },
+        silver: {
+          say: 'They were right behind you at the last corner, but the gate was faster.',
+          fx: [bond('mimi', 2), mem('The bloggers were close behind you all the way to the studio, but you made it in.', 'good', 'people')],
+        },
+        bronze: {
+          say: 'You made it, but they got the photo of you at the gate. It will be online by dinner.',
+          fx: [bond('mimi', 1), { k: 'fans', v: 60 }, mem('You reached the studio with bloggers right on your bumper. The photo was online by dinner.', 'neutral', 'people')],
+        },
+        miss: {
+          say: 'They boxed you in at the junction. Phones everywhere. You said something. It was not great.',
+          fx: [bond('mimi', -2), rep('integrity', -1), { k: 'fans', v: 90 }, f('mx_flash_caught'), mem('Bloggers boxed in your car and you snapped at the cameras. The clip travelled.', 'bad', 'people')],
+        },
+      },
+    },
+  },
 ];
 
 export const missionsArc: Arc = {
@@ -189,6 +233,7 @@ export const missionsArc: Arc = {
   triggers: [
     // The first played mission comes early: your first week, at home.
     { node: 'mx_jollof_call', if: { k: 'all', of: [{ k: 'day', min: 3 }, { k: 'not', c: { k: 'flag', id: 'away' } }] } },
+    { node: 'mx_flash_call', if: { k: 'all', of: [{ k: 'day', min: 6 }, { k: 'not', c: { k: 'flag', id: 'away' } }] } },
     { node: 'ms_mall_call', if: { k: 'all', of: [{ k: 'day', min: 10 }, { k: 'stat', id: 'fame', min: 5 }] } },
     { node: 'ms_stadium_call', if: { k: 'all', of: [{ k: 'day', min: 16 }, { k: 'stat', id: 'fame', min: 12 }] } },
     { node: 'ms_lot_call', if: { k: 'all', of: [{ k: 'day', min: 22 }, { k: 'stat', id: 'songs', min: 1 }] } },

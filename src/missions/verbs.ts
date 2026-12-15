@@ -9,6 +9,7 @@
 // scores to VERB_MEDALS in story/engine.ts, and a `case` in `startVerb` here.
 
 import type { RunPlace, Verb } from '../story/types';
+import { clearChasers, nearestChaser, spawnChasers, stepChasers } from '../world/chasers';
 import { PLACE_FOR, doorTarget, length, route, type Pt, type Target } from '../world/gps';
 
 /** Where the player is, as the city frame loop sees it. */
@@ -20,6 +21,8 @@ export interface Me {
   inside: boolean;
   exitAt: Pt;
   car: Pt;
+  /** Which way your car faces (radians; forward = sin, cos). */
+  heading: number;
 }
 
 export interface BeatResult { ok: boolean; score: number; /** Short summary for the log and the card, e.g. "0:41 left". */ note: string; why?: string }
@@ -63,6 +66,15 @@ function runLimit(stops: Target[], me: Me, pace: number): number {
   return Math.ceil(dist / pace + walk + 12);
 }
 
+/** Escapes have a generous clock only so a stalemate can't last for ever. */
+function escapeLimit(to: Target, me: Me): number {
+  const from = me.inside ? me.exitAt : { x: me.x, z: me.z };
+  return Math.ceil(length(route(from, to)) / 8 + 30);
+}
+
+/** A chaser this close for CAUGHT_FOR seconds in a row (running total) ends the beat. */
+const CAUGHT_AT = 7, CAUGHT_FOR = 2.5;
+
 export function previewVerb(task: Verb, me: Me, medals: { gold: number; silver: number }): Preview | null {
   switch (task.verb) {
     case 'run': {
@@ -70,6 +82,11 @@ export function previewVerb(task: Verb, me: Me, medals: { gold: number; silver: 
       if (!stops.length) return null;
       const limit = runLimit(stops, me, task.pace ?? 10);
       return { limit, gold: limit * (1 - medals.gold / 100), silver: limit * (1 - medals.silver / 100), stops: stops.map((s) => s.label) };
+    }
+    case 'escape': {
+      const stops = stopsOf([task.to]);
+      if (!stops.length) return null;
+      return { limit: escapeLimit(stops[0], me), gold: medals.gold, silver: medals.silver, stops: stops.map((s) => s.label) };
     }
   }
 }
@@ -99,6 +116,41 @@ export function startVerb(task: Verb, me: Me): Running | null {
             r.target = stops[r.stepNo];
           }
           if (r.t >= limit) r.done = { ok: false, score: 0, note: `${r.stepNo}/${stops.length} stops`, why: "Time's up." };
+        },
+      };
+      return r;
+    }
+    case 'escape': {
+      const stops = stopsOf([task.to]);
+      if (!stops.length) return null;
+      const to = stops[0];
+      const limit = escapeLimit(to, me);
+      const speed = task.speed ?? 15;
+      // They start behind your car, or behind you if you're on foot.
+      const h = me.mode === 'car' ? me.heading : Math.atan2(to.x - me.x, to.z - me.z);
+      spawnChasers(me.mode === 'car' ? me.car : { x: me.x, z: me.z }, h, Math.max(1, Math.min(4, task.chasers ?? 2)));
+      let caught = 0;
+      const base = task.steps?.[0] ?? `Lose them and reach ${to.label}`;
+      const r: Running = {
+        limit, t: 0, done: null, stepNo: 0, steps: 1, step: base, target: to,
+        advance(dt, m) {
+          if (r.done) return;
+          r.t += dt;
+          const me2 = { x: m.x, z: m.z };
+          const gap = nearestChaser(me2);
+          // Rubber band: far behind they push harder so it stays a chase.
+          stepChasers(dt, me2, gap > 110 ? speed * 1.5 : speed);
+          caught = gap < CAUGHT_AT ? caught + dt : Math.max(0, caught - dt * 0.5);
+          const g = Math.round(gap);
+          r.step = caught > 0.2 ? `🚨 They're on you! ${g} m` : `${base} · ${g} m behind`;
+          if (caught >= CAUGHT_FOR) { clearChasers(); r.done = { ok: false, score: 0, note: 'Caught', why: 'They caught up with you.' }; return; }
+          if (!m.inside && Math.hypot(m.x - to.x, m.z - to.z) < REACH) {
+            clearChasers();
+            r.stepNo = 1; r.target = null;
+            r.done = { ok: true, score: Math.round(Math.min(100, gap / 1.2)), note: `${g} m clear` };
+            return;
+          }
+          if (r.t >= limit) { clearChasers(); r.done = { ok: false, score: 0, note: 'Too slow', why: "You couldn't shake them in time." }; }
         },
       };
       return r;

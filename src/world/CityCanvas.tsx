@@ -35,6 +35,7 @@ import { testDrive } from './testdrive';
 import { addressOf, garage, garageMouth, inBay, ownHomes } from './address';
 import { CAR_LOOK } from '../data/luxuryItems';
 import { buildTraffic } from './traffic';
+import { buildChaserCars } from './chasers';
 import { buildTransport } from './transport';
 import { missions } from '../missions/runtime';
 import { missionGps } from '../missions/target';
@@ -53,6 +54,7 @@ const INDOOR_VOID = new THREE.Color('#0c0d12');
 export function CityCanvas({ look, onEnter, paused }: { look?: Look; onEnter: (p: Place) => void; paused?: boolean }) {
   return (
     <Canvas
+      resize={{ offsetSize: true }}
       // Phones: fewer pixels and no antialiasing — the biggest single saving.
       dpr={COARSE ? [0.72, 1.12] : [1, 1.75]}
       frameloop={paused ? 'never' : 'always'}
@@ -117,6 +119,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     }
     const land = buildLand(bin);
     const traffic = buildTraffic(bin);
+    const chaserCars = buildChaserCars(bin);
     const transport = buildTransport(bin);
     const blob = blobTexture(bin);
     const shadowMat = bin.add(new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false }));
@@ -181,7 +184,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     const interiors: Record<string, Interior> = { kitchen: buildKitchen(bin), studio: buildStudio(bin), label: buildLabel(bin), crib: buildCrib(bin), radio: buildRadio(bin), stage: buildStage(bin), bank: buildBank(bin), gym: buildGym(bin), drip: buildDrip(bin), apts: buildApts(bin), flat: buildFlat(bin), airport: buildAirport(bin), stadium: buildStadium(bin), arena: buildArena(bin), lots: buildLot(bin), mall: buildMall(bin), myhome_bungalow: buildHome(bin, 'bungalow'), myhome_family: buildHome(bin, 'family'), myhome_mansion: buildHome(bin, 'mansion') };
     if (indoor.on) { live.p.x = indoor.exitAt.x; live.p.z = indoor.exitAt.z; live.p.rot = indoor.exitAt.rot; indoor.on = false; hudStore.set({ inside: null }); }
     const scene = new THREE.Group();
-    scene.add(gpsGroup, city.root, land.group, player.group, car.group, pShadow, cShadow, sky.group, hemi, sun, sun.target, fill, crowd.group, transport.group, traffic.group);
+    scene.add(gpsGroup, city.root, land.group, player.group, car.group, pShadow, cShadow, sky.group, hemi, sun, sun.target, fill, crowd.group, transport.group, traffic.group, chaserCars.group);
     const bizDoors = cityLayout().buildings.filter((b) => b.biz && b.door).map((b) => ({ biz: b.biz!, x: b.door!.x + b.door!.nx * 1.6, z: b.door!.z + b.door!.nz * 1.6 }));
     // The street never moves, so stop re-composing its static matrices every frame
     // (only the spinning door gems and rings need it).
@@ -194,7 +197,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
       .map((b) => ({ place: b.place!, door: b.door!, homeType: b.homeType, x: b.door!.x + b.door!.nx * 1.6, z: b.door!.z + b.door!.nz * 1.6 }));
     const addresses = new Map<string, string>();
     for (const b of cityLayout().buildings) if (b.place && b.door) addresses.set(b.place.id, addressOf(b));
-    return { addresses, bizDoors, land, interiors, gpsGroup, gpsRibbon, gpsBeacon, bin, city, player, car, pShadow, cShadow, scene, doors, sky, hemi, sun, beam, fill, residents, crowd, traffic, transport, poses, ray: new THREE.Raycaster() };
+    return { addresses, bizDoors, land, interiors, gpsGroup, gpsRibbon, gpsBeacon, bin, city, player, car, pShadow, cShadow, scene, doors, sky, hemi, sun, beam, fill, residents, crowd, traffic, chaserCars, transport, poses, ray: new THREE.Raycaster() };
   }, []);
 
   (window as unknown as { __rapBuilt?: unknown }).__rapBuilt = built; // dev/test hook, like __rapCity
@@ -257,6 +260,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     const t = state.clock.elapsedTime;
     const { player, car, pShadow, cShadow, city, doors, bizDoors, ray, traffic, transport } = built;
     traffic.update(frameDt, t);
+    built.chaserCars.update();
     const transportNight = daylightAt(tmp.minute).night;
     transport.update(frameDt, t, transportNight);
 

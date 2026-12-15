@@ -22,7 +22,9 @@ import { StageOverlays } from './Stage';
 import { radio, STATION, useRadio } from './radio';
 import { CarControls, Dashboard } from './CarControls';
 import { useDrivePrefs } from './drivePrefs';
-import { gpsState, waitingFor } from './gps';
+import { clearGps, gpsState, waitingFor } from './gps';
+import { orient, px, py } from './orient';
+import { GigBoard } from './GigBoard';
 import { zoneAt, ZONES, currentCity } from './layout';
 import { live } from './sim';
 import { useUi } from './ui';
@@ -64,6 +66,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
   const missionCard = !!mission && mission.phase !== 'play';
   const gps = gpsState.target && gpsState.route.length > 1 && !(mission && (mission.phase === 'play' || mission.phase === 'count')) ? gpsState : null;
   const unread = useUnread();
+  const [gigsOpen, setGigsOpen] = useState(false);
   const [help, setHelp] = useState(() => {
     try { return !localStorage.getItem(HELP_KEY); } catch { return true; }
   });
@@ -96,6 +99,9 @@ export function Hud({ onExit }: { onExit: () => void }) {
           ) : null}
         </button>
         <div className="ml-auto flex items-center gap-2 pointer-events-auto">
+        {hud.inside || missionUp ? null : (
+          <button onClick={() => setGigsOpen(true)} data-testid="gigs-btn" className="pointer-events-auto h-9 px-3 rounded-full bg-amber/90 text-black border border-amber text-[13px] font-black shadow-sm active:scale-95 transition">💸{touch ? '' : ' Gigs'}</button>
+        )}
           <div className="h-9 px-3 rounded-full bg-black/55 backdrop-blur border border-white/10 flex items-center text-[13px] font-semibold text-rise num">
             {money(cash)}
           </div>
@@ -105,12 +111,14 @@ export function Hud({ onExit }: { onExit: () => void }) {
         </div>
       </div>
 
+      {gigsOpen ? <GigBoard onClose={() => setGigsOpen(false)} /> : null}
       {hud.inside ? null : <Minimap onOpen={() => setMapOpen(true)} />}
 
       {gps ? (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 h-9 px-3.5 rounded-full bg-black/65 backdrop-blur border border-amber/50 flex items-center gap-2 text-[12px] font-semibold rl-fade">
+        <div className="pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2 h-9 pl-3.5 pr-1 rounded-full bg-black/65 backdrop-blur border border-amber/50 flex items-center gap-2 text-[12px] font-semibold rl-fade">
           <span>📍</span><span className="max-w-[150px] truncate">{gps.target!.label}</span>
           <span className="text-amber num">{gps.dist < 1000 ? `${Math.round(gps.dist / 5) * 5} m` : `${(gps.dist / 1000).toFixed(1)} km`}</span>
+          <button aria-label="Clear route" data-testid="gps-clear" onClick={() => { clearGps(); hudStore.toast('Route cleared. Pick a place on the map any time.', 2200); }} className="w-7 h-7 rounded-full bg-white/15 active:bg-white/30 text-[13px] leading-none">✕</button>
         </div>
       ) : null}
 
@@ -244,23 +252,23 @@ function TouchLayer({ touch, mode }: { touch: boolean; mode: 'foot' | 'car' }) {
 
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     const isTouch = e.pointerType !== 'mouse';
-    const role = isTouch && mode === 'foot' && e.clientX < window.innerWidth * 0.45 ? 'stick' : 'look';
+    const role = isTouch && mode === 'foot' && px(e) < (orient.rot ? window.innerHeight : window.innerWidth) * 0.45 ? 'stick' : 'look';
     if (role === 'stick' && [...roles.current.values()].some((r) => r.role === 'stick')) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    roles.current.set(e.pointerId, { role, ox: e.clientX, oy: e.clientY, lx: e.clientX, ly: e.clientY });
-    if (role === 'stick') setStick({ ox: e.clientX, oy: e.clientY, kx: 0, ky: 0 });
+    roles.current.set(e.pointerId, { role, ox: px(e), oy: py(e), lx: px(e), ly: py(e) });
+    if (role === 'stick') setStick({ ox: px(e), oy: py(e), kx: 0, ky: 0 });
   };
   const move = (e: RPointerEvent<HTMLDivElement>) => {
     const r = roles.current.get(e.pointerId);
     if (!r) return;
     if (r.role === 'look') {
       const k = e.pointerType === 'mouse' ? 1 : 1.35;
-      input.lookDX += (e.clientX - r.lx) * k;
-      input.lookDY += (e.clientY - r.ly) * k;
-      r.lx = e.clientX;
-      r.ly = e.clientY;
+      input.lookDX += (px(e) - r.lx) * k;
+      input.lookDY += (py(e) - r.ly) * k;
+      r.lx = px(e);
+      r.ly = py(e);
     } else {
-      let dx = e.clientX - r.ox, dy = e.clientY - r.oy;
+      let dx = px(e) - r.ox, dy = py(e) - r.oy;
       const len = Math.hypot(dx, dy);
       if (len > R) { dx = (dx / len) * R; dy = (dy / len) * R; }
       input.stick.x = dx / R;

@@ -7,7 +7,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { cityLayout, placesNow, ROAD_CENTRES, ROAD_HALF, WORLD, WORLD_CENTRE } from './layout';
 import { live } from './sim';
-import { gpsState, setGpsPlace } from './gps';
+import { clearGps, gpsState, setGpsPlace } from './gps';
+import { orient } from './orient';
 import { hudStore } from './input';
 
 /** Minimap diameter in CSS px (before the HUD's own scale). */
@@ -148,8 +149,10 @@ export function MapOverlay({ onClose }: { onClose: () => void }) {
   const tap = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const s = Math.min(side, side) / (WORLD.x1 - WORLD.x0 + 8);
-    const wx = ((e.clientX - r.left) / r.width * side - side / 2) / s + WORLD_CENTRE.x;
-    const wz = ((e.clientY - r.top) / r.height * side - side / 2) / s + WORLD_CENTRE.z;
+    const fx = orient.rot ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+    const fy = orient.rot ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height;
+    const wx = (fx * side - side / 2) / s + WORLD_CENTRE.x;
+    const wz = (fy * side - side / 2) / s + WORLD_CENTRE.z;
     let best: { id: string; name: string; d: number } | null = null;
     for (const b of cityLayout().buildings) {
       if (!b.place) continue;
@@ -176,7 +179,7 @@ export function MapOverlay({ onClose }: { onClose: () => void }) {
             </button>
           ))}
           {gpsState.target ? (
-            <button onClick={() => { go(null); }} className="w-full h-10 rounded-[12px] border border-white/15 text-[12px] text-ink2">Clear route</button>
+            <button onClick={() => { clearGps(); hudStore.toast('Route cleared.', 1800); bump((n) => n + 1); }} className="w-full h-10 rounded-[12px] border border-white/15 text-[12px] text-ink2">Clear route</button>
           ) : null}
         </div>
       </div>

@@ -25,6 +25,7 @@ import { hudStore } from '../world/input';
 import { storyBus } from '../story/bus';
 import { track } from '../analytics';
 import { missionGps } from './target';
+import { chasers, clearChasers } from '../world/chasers';
 import { previewVerb, startVerb, type Me, type Preview, type Running } from './verbs';
 
 export type Phase = 'brief' | 'count' | 'play' | 'fail' | 'result';
@@ -51,7 +52,7 @@ const emit = () => { version += 1; listeners.forEach((l) => l()); };
 /** Where you are right now, read straight from the city's live state. */
 function me(): Me {
   const pos = live.mode === 'car' ? live.car : live.p;
-  return { x: pos.x, z: pos.z, mode: live.mode, inside: indoor.on, exitAt: { x: indoor.exitAt.x, z: indoor.exitAt.z }, car: { x: live.car.x, z: live.car.z } };
+  return { x: pos.x, z: pos.z, mode: live.mode, inside: indoor.on, exitAt: { x: indoor.exitAt.x, z: indoor.exitAt.z }, car: { x: live.car.x, z: live.car.z }, heading: live.car.heading };
 }
 
 const medalsOf = (node: string) => { const s = NODES[node]?.play; return s ? s.medals ?? VERB_MEDALS[s.task.verb] : { gold: 100, silver: 100 }; };
@@ -103,6 +104,13 @@ export const missions = {
     if (st.screen !== 'city') st.setScreen('city');
     track('mission', `${node}:brief`);
     emit();
+  },
+
+  /** A street gig: repeatable, so its last result is wiped first. */
+  beginGig(node: string) {
+    if (cur && (cur.phase === 'count' || cur.phase === 'play')) return;
+    useGameStore.getState().gigReset(node);
+    missions.begin(node);
   },
 
   /** "Not now": the card closes, the beat keeps waiting (until it lapses). */
@@ -160,6 +168,7 @@ export const missions = {
 
   /** Called by the city every frame. Cheap when no mission is live. */
   frame(dt: number) {
+    if (!cur || cur.phase === 'brief' || cur.phase === 'fail' || cur.phase === 'result') { if (chasers.length) clearChasers(); }
     if (!cur) return;
     // The beat lapsed or was settled elsewhere while its card was up.
     if (cur.phase === 'brief' && useGameStore.getState().story?.done[cur.node] !== undefined) { cur = null; emit(); return; }

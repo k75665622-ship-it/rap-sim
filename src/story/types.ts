@@ -98,7 +98,13 @@ export type Verb =
    * is fair from wherever you are. `pace` is the average speed (m/s) needed just
    * to make it; `steps` is the HUD line for each stop (via…, then to).
    */
-  | { verb: 'run'; to: RunPlace; via?: RunPlace[]; pace?: number; steps?: string[] };
+  | { verb: 'run'; to: RunPlace; via?: RunPlace[]; pace?: number; steps?: string[] }
+  /**
+   * Escape: cars are on your tail. Reach `to` without being caught (a chaser
+   * within a few metres for a few seconds). The score is how far ahead you
+   * are at the door. `chasers` is how many (1–4); `speed` their m/s.
+   */
+  | { verb: 'escape'; to: RunPlace; chasers?: number; speed?: number; steps?: string[] };
 
 export interface PlayOutcome { fx?: Effect[]; goto?: string; /** One line on the result card, in the story's voice. */ say?: string }
 

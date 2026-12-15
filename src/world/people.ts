@@ -477,8 +477,41 @@ export interface CarShape { x: number; z: number; heading: number; v: number; ha
  * One step of everybody's day. Returns true if somebody had to jump out of
  * the way of your car this step.
  */
-export function stepPeople(dt: number, minute: number, car: CarShape | null, now = 0): boolean {
+// Walkers keep a little space from each other and from you (spatial hash, cheap).
+const CELL = 1.5, GAP = 0.85;
+const cellKey = (x: number, z: number) => (((Math.floor(x / CELL) + 4096) & 8191) << 13) | ((Math.floor(z / CELL) + 4096) & 8191);
+const grid = new Map<number, Resident[]>();
+function gridUp() {
+  for (const a of grid.values()) a.length = 0;
+  for (const o of residents) {
+    if (o.inside >= 0) continue;
+    const k = cellKey(o.x, o.z); let a = grid.get(k); if (!a) { a = []; grid.set(k, a); } a.push(o);
+  }
+}
+function spaceOut(r: Resident, dt: number, foot: { x: number; z: number } | null) {
+  let px = 0, pz = 0;
+  const cx = Math.floor(r.x / CELL), cz = Math.floor(r.z / CELL);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const a = grid.get(cellKey((cx + i) * CELL, (cz + j) * CELL)); if (!a) continue;
+    for (const o of a) {
+      if (o === r) continue;
+      const dx = r.x - o.x, dz = r.z - o.z, d2 = dx * dx + dz * dz;
+      if (d2 >= GAP * GAP || d2 < 1e-6) continue;
+      const d = Math.sqrt(d2), w = (GAP - d) / GAP;
+      px += (dx / d) * w; pz += (dz / d) * w;
+    }
+  }
+  if (foot) {
+    const dx = r.x - foot.x, dz = r.z - foot.z, d2 = dx * dx + dz * dz;
+    if (d2 < 1.1 * 1.1 && d2 > 1e-6) { const d = Math.sqrt(d2), w = (1.1 - d) / 1.1; px += (dx / d) * w * 1.5; pz += (dz / d) * w * 1.5; }
+  }
+  const m = Math.hypot(px, pz);
+  if (m > 0) { const k = Math.min(1, m) * 1.1 * dt / m; r.x += px * k; r.z += pz * k; }
+}
+
+export function stepPeople(dt: number, minute: number, car: CarShape | null, now = 0, foot: { x: number; z: number } | null = null): boolean {
   let scared = false;
+  gridUp();
   const N = network();
   const day = dayOf();
   const hazards: PedestrianHazard[] = [];
@@ -596,6 +629,7 @@ export function stepPeople(dt: number, minute: number, car: CarShape | null, now
         if (Math.abs(car.v) > 2) { r.startle = 1.4; scared = true; remember(r.id, 'nearMiss', day); }
       }
     }
+    spaceOut(r, dt, foot);
   }
   setPedestrianHazards(hazards);
   return scared;

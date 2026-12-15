@@ -11,6 +11,16 @@ export type Pt = { x: number; z: number };
 export const PLACE_FOR: Record<string, string> = { kitchen: 'food', studio: 'studio', shows: 'stage', bank: 'bank', stadium: 'stadium', arena: 'arena', lots: 'lots', mall: 'mall', airport: 'airport', apts: 'apts', gym: 'gym', drip: 'drip', radio: 'radio', label: 'label', crib: 'crib' };
 const TASK_PLACE: Record<string, string> = { song: 'studio', mix: 'studio', beat: 'studio', gig: 'stage', release: 'studio' };
 
+/** The story's own pointer the player switched off. It comes back when the story points somewhere new. */
+let dismissed: string | null = null;
+/** Switch the route off: the place you picked, and the story's yellow line too. */
+export function clearGps(): void {
+  manual = null;
+  const st = storyPlace();
+  dismissed = st;
+  gpsState.target = null; gpsState.route = []; gpsState.dist = 0;
+}
+
 /** A place the player chose on the map. Beats the story's target until they get there. */
 let manual: string | null = null;
 export const gpsManualPlace = (): string | null => manual;
@@ -30,6 +40,15 @@ export function doorTarget(pid: string): Target | null {
 export function gpsTarget(): Target | null {
   if (missionGps.live) return missionGps.target;
   if (manual) { const t = doorTarget(manual); if (t) return t; manual = null; }
+  const pid = storyPlace();
+  if (!pid) return null;
+  if (pid === dismissed) return null;
+  dismissed = null;
+  return doorTarget(pid);
+}
+
+/** The place the story is waiting at, if any. */
+function storyPlace(): string | null {
   const st = useGameStore.getState().story;
   if (!st) return null;
   let pid: string | undefined;
@@ -39,8 +58,7 @@ export function gpsTarget(): Target | null {
     if (n?.channel === 'encounter' && n.where && PLACE_FOR[n.where]) { pid = PLACE_FOR[n.where]; break; }
   }
   if (!pid) for (const t of st.tasks) { const p = TASK_PLACE[t.task.kind]; if (p) { pid = p; break; } }
-  if (!pid) return null;
-  return doorTarget(pid);
+  return pid ?? null;
 }
 
 const near = (v: number) => ROAD_CENTRES.reduce((a, c) => (Math.abs(c - v) < Math.abs(a - v) ? c : a), ROAD_CENTRES[0]);

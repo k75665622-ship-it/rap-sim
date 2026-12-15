@@ -7,6 +7,7 @@
 // Your phone comes out with P (or the phone button): chats, mail, socials and
 // the rest open inside it while the city carries on behind.
 
+import { orient } from '../../world/orient';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useGameStore } from '../../store/gameStore';
 import { setWorldCountry } from '../../world/layout';
@@ -37,16 +38,34 @@ export function CityScreen({ app }: { app: ReactNode | null }) {
   const coarse = window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
   useEffect(() => attachInput(), []);
-  // Phones play the city sideways: lock it where the browser allows, and ask
-  // for a turn where it doesn't.
-  const [portrait, setPortrait] = useState(() => coarse && window.innerHeight > window.innerWidth);
+  // Phones play the city sideways. Where the browser allows it we lock the
+  // screen to landscape (needs full screen, so we ask on the first touch). Where
+  // it doesn't (iPhone, mostly) the city simply turns itself 90° with CSS.
+  const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const portrait = coarse && vp.h > vp.w;
+  orient.rot = portrait;
   useEffect(() => {
     if (!coarse) return;
-    const upd = () => setPortrait(window.innerHeight > window.innerWidth);
+    const upd = () => setVp({ w: window.innerWidth, h: window.innerHeight });
     window.addEventListener('resize', upd);
+    window.addEventListener('orientationchange', upd);
     const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
-    try { o?.lock?.('landscape').catch(() => {}); } catch { /* not allowed outside fullscreen */ }
-    return () => { window.removeEventListener('resize', upd); try { o?.unlock?.(); } catch { /* ignore */ } };
+    const tryLock = () => {
+      try {
+        const el = document.documentElement;
+        const go = () => o?.lock?.('landscape').catch(() => {});
+        if (document.fullscreenElement) void go();
+        else void el.requestFullscreen?.().then(go).catch(() => { void go(); });
+      } catch { /* not allowed: the CSS turn covers it */ }
+    };
+    tryLock();
+    const first = () => { tryLock(); window.removeEventListener('pointerdown', first); };
+    window.addEventListener('pointerdown', first);
+    return () => {
+      window.removeEventListener('resize', upd); window.removeEventListener('orientationchange', upd); window.removeEventListener('pointerdown', first);
+      orient.rot = false;
+      try { o?.unlock?.(); if (document.fullscreenElement) void document.exitFullscreen?.(); } catch { /* ignore */ }
+    };
   }, [coarse]);
   // Leaving the city puts the phone away.
   useEffect(() => () => phone.reset(), []);
@@ -77,17 +96,10 @@ export function CityScreen({ app }: { app: ReactNode | null }) {
   }, [setScreen]);
 
   return (
-    <div className="fixed inset-0 bg-[#9cc3e6] overflow-hidden select-none" style={{ touchAction: 'none' }}>
+    <div className="fixed bg-[#9cc3e6] overflow-hidden select-none" style={portrait ? { touchAction: 'none', left: 0, top: 0, width: vp.h, height: vp.w, transformOrigin: '0 0', transform: `translateX(${vp.w}px) rotate(90deg)` } : { touchAction: 'none', inset: 0 }}>
       <CityCanvas key={`${country}/${cityFlag}`} look={look} onEnter={onEnter} paused={phoneOut && coarse && window.innerWidth < 640} />
       <Hud onExit={() => { phone.reset(); setScreen('dashboard'); }} />
       <Phone app={app} />
-      {portrait ? (
-        <div className="absolute inset-0 z-[90] bg-[#0A0B10]/95 flex flex-col items-center justify-center gap-4 text-center px-8" onClick={() => { try { void document.documentElement.requestFullscreen?.().then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {}); } catch { /* ignore */ } }}>
-          <div className="text-[56px] rl-fade" style={{ transform: 'rotate(90deg)' }}>📱</div>
-          <div className="text-[20px] font-black text-ink">Turn your phone sideways</div>
-          <div className="text-[13px] text-ink2">RAP LIFE plays in landscape, so the pedals and the wheel sit under your thumbs. Tap here to go full screen.</div>
-        </div>
-      ) : null}
     </div>
   );
 }

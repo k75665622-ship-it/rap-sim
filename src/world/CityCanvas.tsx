@@ -54,6 +54,7 @@ const INDOOR_VOID = new THREE.Color('#0c0d12');
 export function CityCanvas({ look, onEnter, paused }: { look?: Look; onEnter: (p: Place) => void; paused?: boolean }) {
   return (
     <Canvas
+      resize={{ offsetSize: true }}
       // Phones: fewer pixels and no antialiasing — the biggest single saving.
       dpr={COARSE ? [0.72, 1.12] : [1, 1.75]}
       frameloop={paused ? 'never' : 'always'}

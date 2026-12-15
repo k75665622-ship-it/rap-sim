@@ -3477,6 +3477,8 @@ interface GameActions {
   missionFinish: (nodeId: string, medal: StoryMedal, score: number, note?: string) => string | undefined;
   /** Make a story node arrive now (Street Jobs; the __rapMission test hook). */
   storyDeliverNow: (nodeId: string) => void;
+  /** Street gigs repeat: wipe a gig's last result (keeping its best score) so it can be played again. */
+  gigReset: (nodeId: string) => void;
   /** Keep your own rough mix instead. */
   keepRoughMix: (songId: string) => FeatureActionResult;
   /** Send notes on the mix. */
@@ -17530,6 +17532,14 @@ export const useGameStore = create<GameState & GameActions>()(
       });
       return next;
     },
+    gigReset: (nodeId) => set((state) => {
+      if (!state.player) return;
+      const ctx = storyCtx(state);
+      if (!state.story) state.story = emptyStory('rapper', ctx.day);
+      delete state.story.done[nodeId];
+      const p = (state.story.plays ??= {});
+      p[nodeId] = { tries: 0, best: p[nodeId]?.best ?? 0 };
+    }),
     storyDeliverNow: (nodeId) => set((state) => {
       if (!state.player) return;
       const ctx = storyCtx(state);

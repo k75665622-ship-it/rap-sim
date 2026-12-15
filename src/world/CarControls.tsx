@@ -1,5 +1,6 @@
 // The cockpit: dashboard overlay, steering wheel (or arrows), pedals, and the
 // controls panel. Everything can be moved, resized or swapped to the other side.
+import { px, py } from './orient';
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react';
 import { input } from './input';
 import { drivePrefs, useDrivePrefs, type DrivePrefs } from './drivePrefs';
@@ -16,8 +17,8 @@ const hold = (set: (v: boolean) => void) => ({
 function useDrag(u: number, off: { x: number; y: number }, commit: (o: { x: number; y: number }) => void, on: boolean) {
   const st = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
   return on ? {
-    onPointerDown: (e: RPE) => { e.stopPropagation(); (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); st.current = { sx: e.clientX, sy: e.clientY, ox: off.x, oy: off.y }; },
-    onPointerMove: (e: RPE) => { const s = st.current; if (s) commit({ x: s.ox + (e.clientX - s.sx) / u, y: s.oy + (e.clientY - s.sy) / u }); },
+    onPointerDown: (e: RPE) => { e.stopPropagation(); (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); st.current = { sx: px(e), sy: py(e), ox: off.x, oy: off.y }; },
+    onPointerMove: (e: RPE) => { const s = st.current; if (s) commit({ x: s.ox + (px(e) - s.sx) / u, y: s.oy + (py(e) - s.sy) / u }); },
     onPointerUp: () => { st.current = null; },
   } : {};
 }
@@ -27,7 +28,7 @@ function Wheel({ size }: { size: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const grab = useRef<{ a0: number; base: number } | null>(null);
   const raf = useRef(0);
-  const angleAt = (e: RPE) => { const r = ref.current!.getBoundingClientRect(); return Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI; };
+  const angleAt = (e: RPE) => { const r = ref.current!.getBoundingClientRect(); const c = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; return Math.atan2(px(e) - px(c), -(py(e) - py(c))) * 180 / Math.PI; };
   const set = (a: number) => { const v = Math.max(-120, Math.min(120, a)); setAng(v); input.touchSteer = v / 90 > 1 ? 1 : v / 90 < -1 ? -1 : v / 90; };
   useEffect(() => () => { cancelAnimationFrame(raf.current); input.touchSteer = 0; }, []);
   const ease = (a: number) => { cancelAnimationFrame(raf.current); const step = () => { a *= 0.82; if (Math.abs(a) < 1) { set(0); return; } set(a); raf.current = requestAnimationFrame(step); }; step(); };

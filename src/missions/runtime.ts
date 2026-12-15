@@ -106,6 +106,13 @@ export const missions = {
     emit();
   },
 
+  /** A street gig: repeatable, so its last result is wiped first. */
+  beginGig(node: string) {
+    if (cur && (cur.phase === 'count' || cur.phase === 'play')) return;
+    useGameStore.getState().gigReset(node);
+    missions.begin(node);
+  },
+
   /** "Not now": the card closes, the beat keeps waiting (until it lapses). */
   dismiss() {
     if (!cur || cur.phase !== 'brief') return;

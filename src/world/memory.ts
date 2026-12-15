@@ -2,7 +2,7 @@
 // them, a chat) and how they feel about you comes from Yuka's fuzzy logic.
 import { FuzzyModule, FuzzyVariable, LeftShoulderFuzzySet, TriangularFuzzySet, RightShoulderFuzzySet, FuzzyRule, FuzzyAND } from 'yuka';
 
-export interface Memory { nearMiss: number; chats: number; lastNearMiss: number; lastChat: number }
+export interface Memory { nearMiss: number; chats: number; shows: number; lastShow: number; lastNearMiss: number; lastChat: number }
 const KEY = 'rap.npcmemory.v1';
 let mem: Record<string, Memory> | null = null;
 
@@ -16,12 +16,13 @@ function save() {
   if (saveTimer) return;
   saveTimer = window.setTimeout(() => { saveTimer = 0; try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* storage full or blocked */ } }, 1500);
 }
-const blank = (): Memory => ({ nearMiss: 0, chats: 0, lastNearMiss: -999, lastChat: -999 });
-export const memoryOf = (id: string): Memory => load()[id] ?? blank();
+const blank = (): Memory => ({ nearMiss: 0, chats: 0, shows: 0, lastShow: -999, lastNearMiss: -999, lastChat: -999 });
+export const memoryOf = (id: string): Memory => ({ ...blank(), ...(load()[id] ?? {}) });
 
 /** day is a game-day counter (cooldown so one scare isn't counted fifty times). */
-export function remember(id: string, kind: 'nearMiss' | 'chat', day: number): void {
+export function remember(id: string, kind: 'nearMiss' | 'chat' | 'show', day: number): void {
   const m = (load()[id] ??= blank());
+  if (kind === 'show') { if (m.lastShow === day) return; m.shows = Math.min(8, (m.shows ?? 0) + 1); m.lastShow = day; save(); return; }
   if (kind === 'nearMiss') { if (day - m.lastNearMiss < 1 && m.nearMiss > 0) return; m.nearMiss = Math.min(9, m.nearMiss + 1); m.lastNearMiss = day; }
   else { if (m.lastChat === day) return; m.chats = Math.min(12, m.chats + 1); m.lastChat = day; }
   save();
@@ -56,8 +57,8 @@ void fKnown;
 /** −1 (angry) … +1 (fond). 0 for someone with no history with you. */
 export function attitude(id: string, playerFame: number): number {
   const m = memoryOf(id);
-  if (m.nearMiss === 0 && m.chats === 0) return 0;
-  fm.fuzzify('scares', Math.min(6, m.nearMiss)); fm.fuzzify('chats', Math.min(10, m.chats)); fm.fuzzify('fame', Math.max(0, Math.min(100, playerFame)));
+  if (m.nearMiss === 0 && m.chats === 0 && m.shows === 0) return 0;
+  fm.fuzzify('scares', Math.min(6, m.nearMiss)); fm.fuzzify('chats', Math.min(10, m.chats + m.shows * 2)); fm.fuzzify('fame', Math.max(0, Math.min(100, playerFame)));
   const w = fm.defuzzify('warmth', FuzzyModule.DEFUZ_TYPE.MAXAV);
   if (!Number.isFinite(w) || w <= 0) return 0; // no rule fired: no opinion
   return Math.max(-1, Math.min(1, (w - 50) / 50));

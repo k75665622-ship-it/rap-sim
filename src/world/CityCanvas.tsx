@@ -21,6 +21,7 @@ import { buildKitchen, buildStudio, buildLabel, buildCrib, buildRadio, buildStag
 import { setStudioIntent } from './studioIntent';
 import { indoor, homeEntry } from './sim';
 import { furnishHome } from './home';
+import { remember } from './memory';
 import { storyBus } from '../story/bus';
 import { NODES } from '../story/engine';
 import { daylightAt, minuteDelta } from './daylight';
@@ -211,7 +212,7 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
   }, []);
 
   const tmp = useMemo(() => ({
-    target: new THREE.Vector3(), want: new THREE.Vector3(), dir: new THREE.Vector3(), lastHud: 0, first: true, ownedRef: undefined as unknown, bestCar: "", carKey: "?", homeId: "" as string, homeSig: "", prevMode: "foot" as string, carTick: -1, unit: 0,
+    target: new THREE.Vector3(), want: new THREE.Vector3(), dir: new THREE.Vector3(), lastHud: 0, first: true, ownedRef: undefined as unknown, bestCar: "", carKey: "?", homeId: "" as string, showT: 0, homeSig: "", prevMode: "foot" as string, carTick: -1, unit: 0,
     /** The minute of the day being shown; eases after the game clock. */
     minute: useGameStore.getState().clockMinute ?? 720,
     mode: live.mode as typeof live.mode,
@@ -275,6 +276,12 @@ function World({ look, onEnter }: { look?: Look; onEnter: (p: Place) => void }) 
     if (!talkId && tmp.talking) { tmp.talking.hold = 0.6; tmp.talking = null; }
     // A mission card or the 3-2-1 is up: stand still, and E presses the card's main button.
     const missionHold = missions.blocking();
+    // Anyone out on the street near a live show remembers it.
+    if (hs.gig && t - tmp.showT > 1.5) {
+      tmp.showT = t;
+      const dayNo = (() => { const g = useGameStore.getState().gameDate; return g.day + g.month * 31; })();
+      for (const r of cast()) if (r.inside < 0 && (r.x - live.p.x) ** 2 + (r.z - live.p.z) ** 2 < 30 * 30) remember(r.id, 'show', dayNo);
+    }
     const busy = phoneOut || !!talkId || !!hs.decorating || hs.gig || hs.shooting || missionHold;
     const pressed = takeAction();
     if (pressed && missionHold && !phoneOut) missions.primary();

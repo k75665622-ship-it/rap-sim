@@ -32,6 +32,7 @@ function greeting(r: Resident, npc: NPC | undefined, me: { name: string; fame: n
   // They remember: a car that nearly hit them, or the chats you've had.
   const mood = attitude(r.id, me.fame), mem = memoryOf(r.id);
   if (mood <= -0.35) return pick(['Watch where you drive! You nearly flattened me.', 'You\'re the one with the car. Careful, eh!', `I haven't forgotten ${mem.nearMiss > 1 ? 'those near misses' : 'that car'}.`], seed);
+  if (mem.shows > 0 && mood >= 0) return pick([`I caught your show${mem.shows > 1 ? 's' : ''}! You were on fire.`, `${first}! That performance — my friends still talk about it.`, 'You performed right here. I was in the crowd!'], seed);
   if (mood >= 0.5 && mem.chats >= 3) return pick([`${first}! Our regular chat. How are things?`, 'There you are! Good to see a friendly face.', `Ah, ${first}. Every time we meet it's a good day.`], seed);
   if (!npc) {
     if (me.fame < 10) return pick(['Morning! Nice day, eh?', 'Hmm? Oh — hi.', 'You lost? The kitchen is that way.', 'Ei, the heat today…'], seed);
